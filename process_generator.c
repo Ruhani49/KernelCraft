@@ -2,6 +2,7 @@
 #define INPUT_FILE "processes.txt"
 
 static int scheduler_queue_id; // Global variable to hold the message queue ID for the scheduler (necessary for resource cleanup)
+static int scheduler_process_id; // Global variable to hold the scheduler process ID (necessary for cleanup)
 
 
 /// @brief Struct to hold the scheduling algorithm choice and its parameters
@@ -97,6 +98,7 @@ void clearResources(int signum)
 
 void cleanUp()
 {
+    kill(scheduler_process_id, SIGUSR2);
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
     destroyClk(true);
 }
