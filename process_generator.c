@@ -70,9 +70,10 @@ int main(int argc, char *argv[])
     // 2. Ask the user for the chosen scheduling algorithm and its parameters, if there are any.
     struct scheduler_params params;
     get_user_input(&params);
-
+    
     // 3. Initiate and create the scheduler and clock processes.
     create_clock();
+    scheduler_queue_id = create_scheduler_queue();
     // create_scheduler(&params);
     
     // 4. Use this function after creating the clock process to initialize clock
@@ -82,25 +83,32 @@ int main(int argc, char *argv[])
     // Done
     
     // 6. Send the information to the scheduler at the appropriate time.
-    scheduler_queue_id = create_scheduler_queue();
     dispatch_processes(processes, process_count, scheduler_queue_id);
 
     // 7. Clear clock resources
-    cleanUp();
+    cleanUp(0);
 }
 
 void clearResources(int signum)
 {
-    cleanUp();
+    destroyClk(true);
+    msgctl(scheduler_queue_id, IPC_RMID, NULL);
     printf("Process Generator terminating!\n");
     exit(0);
 }
 
-void cleanUp()
+void cleanUp(int terminateAll)
 {
     kill(scheduler_process_id, SIGUSR2);
+    
+    struct msqid_ds buf;
+    do 
+    {
+        msgctl(scheduler_queue_id, IPC_STAT, &buf);
+    }while (buf.msg_qnum > 0);
+
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
-    destroyClk(true);
+    destroyClk(terminateAll);
 }
 
 int get_process_count(char *filename)
@@ -193,12 +201,14 @@ void create_scheduler(struct scheduler_params *params)
     {
         execl("./scheduler.out", "./scheduler.out", params->algorithm, params->quantum, params->steal_cycles, params->load_difference_threshold, NULL);
         perror("execl failed");
+        msgctl(scheduler_queue_id, IPC_RMID, NULL);
         destroyClk(true);
         exit(1);
     }
     else if (pid < 0)
     {
         perror("fork failed");
+        msgctl(scheduler_queue_id, IPC_RMID, NULL);
         destroyClk(true);
         exit(1);
     }
@@ -210,7 +220,7 @@ int create_scheduler_queue()
     if (msgid == -1)
     {
         perror("msgget failed");
-        cleanUp();
+        destroyClk(true);
         exit(1);
     }
     return msgid;
@@ -232,7 +242,7 @@ void dispatch_processes(struct process *processes, int process_count, int schedu
             if (msgsnd(scheduler_queue_id, &message, sizeof(message) - sizeof(long), 0) == -1)
             {
                 perror("msgsnd failed");
-                cleanUp();
+                cleanUp(1);
                 exit(1);
             }
 
