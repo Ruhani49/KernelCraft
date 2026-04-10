@@ -47,8 +47,6 @@ void create_clock();
 /// @param params The scheduling algorithm choice and its parameters
 void create_scheduler(struct scheduler_params *params);
 
-
-
 /// @brief Dispatches processes to the scheduler based on their arrival times
 /// @param processes The array of processes to dispatch
 /// @param process_count The number of processes in the array
@@ -198,7 +196,6 @@ void create_scheduler(struct scheduler_params *params)
         exit(1);
     }
 }
-
 
 
 void dispatch_processes(struct process *processes, int process_count, int scheduler_queue_id)

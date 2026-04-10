@@ -2,12 +2,31 @@
 
 int remainingtime;
 
+void preempt()
+{
+    int shmid = get_shared_rem_time();
+    int *rem_time = (int *) shmat(shmid, (void *)0, 0);
+    if ((int)rem_time == -1)
+    {
+        perror("shmat failed");
+        exit(1);
+    }
+    *rem_time = remainingtime;
+    shmdt(rem_time);
+    pause();
+}
+
+void cont()
+{
+    return;
+}
+
 int main(int agrc, char * argv[])
 {
     initClk();
-
-    // NOTE Assuming the remainingtime stored at the scheduler is passed to argv[1]
-    // Alternatively we could use shared memory to store the remaining time, read it from there and update it as needed
+    signal(SIGCONT, cont);
+    signal(SIGINT, preempt);
+    
 
     remainingtime = atoi(argv[1]);
     int proc_start = getClk();
@@ -22,7 +41,6 @@ int main(int agrc, char * argv[])
     
     destroyClk(false);
     
-    // TODO Notify the scheduler that the process has finished and it can be removed from the queue
-
+    kill(getppid(), SIGUSR1);
     return 0;
 }

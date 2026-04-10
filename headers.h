@@ -17,6 +17,7 @@ typedef short bool;
 #define false 0
 #define MQKEY 245
 #define SHKEY 300
+#define SHRTKEY 300
 
 
 ///==============================
@@ -68,13 +69,20 @@ void destroyClk(bool terminateAll)
 }
 
 
+/// @brief Struct to hold the process information read from the input file
+struct process
+{
+    int id;
+    int arrival_time;
+    int run_time;
+    int priority;
+};
+
 /// @brief Creates a message queue for the scheduler to receive process information upon process arrival
 /// @return The ID of the created message queue
-
 int create_scheduler_queue()
 {
-    key_t key = ftok("scheduler_queue", MQKEY);
-    int msgid = msgget(key, 0666 | IPC_CREAT);
+    int msgid = msgget(MQKEY, 0666 | IPC_CREAT);
     if (msgid == -1)
     {
         perror("msgget failed");
@@ -84,11 +92,28 @@ int create_scheduler_queue()
 }
 
 
-/// @brief Struct to hold the process information read from the input file
-struct process
+/// @brief Creates a shared memory segment to store the remaining time of the currently running process, allowing the scheduler to preempt it and update the remaining time as needed
+/// @return The ID of the created shared memory segment
+int create_shared_rem_time()
 {
-    int id;
-    int arrival_time;
-    int run_time;
-    int priority;
-};
+    int shmid = shmget(SHRTKEY, 4, 0666 | IPC_CREAT);
+    if (shmid == -1)
+    {
+        perror("shmget failed");
+        exit(1);
+    }
+    return shmid;
+}
+
+/// @brief Gets the ID of the existing shared memory segment for the remaining time of the currently running process, allowing the process to read its remaining time and update it as needed
+/// @return The ID of the existing shared memory segment
+int get_shared_rem_time()
+{
+    int shmid = shmget(SHRTKEY, 4, 0444);
+    if ((int)shmid == -1)
+    {
+        perror("shmget failed");
+        exit(1);
+    }
+    return shmid;
+}
