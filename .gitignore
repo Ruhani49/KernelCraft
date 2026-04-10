@@ -1,1 +1,7 @@
+*
+!*.*
+/.*
 /clk.c
+/*.out
+/*.o
+/processes.txt
