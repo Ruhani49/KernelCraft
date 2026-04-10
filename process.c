@@ -2,17 +2,37 @@
 
 int remainingtime;
 
-void preempt()
+
+/// @brief Updates the remaining time in the shared memory segment.
+void update_shm()
 {
-    int shmid = get_shared_rem_time();
-    int *rem_time = (int *) shmat(shmid, (void *)0, 0);
-    if ((int)rem_time == -1)
+    int shmid;
+    if(get_shared_rem_time(&shmid) == -1)
     {
-        perror("shmat failed");
+        destroyClk(false);
         exit(1);
     }
-    *rem_time = remainingtime;
-    shmdt(rem_time);
+    
+    int *shmaddr = (int *) shmat(shmid, (void *)0, 0);
+    *shmaddr = remainingtime;
+    shmdt(shmaddr);
+}
+
+/// @brief Unlocks the shared memory segment by incrementing the semaphore
+void unlock_shm(){
+    int semid;
+    if (!(get_semaphore(&semid) == 0 && up(semid, 0) == 0))
+    {
+        destroyClk(false);
+        exit(1);
+    }
+}
+
+void preempt()
+{
+
+    update_shm();
+    unlock_shm();
     pause();
 }
 

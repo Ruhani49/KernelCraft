@@ -193,11 +193,13 @@ void create_scheduler(struct scheduler_params *params)
     {
         execl("./scheduler.out", "./scheduler.out", params->algorithm, params->quantum, params->steal_cycles, params->load_difference_threshold, NULL);
         perror("execl failed");
+        destroyClk(true);
         exit(1);
     }
     else if (pid < 0)
     {
         perror("fork failed");
+        destroyClk(true);
         exit(1);
     }
 }
@@ -208,6 +210,7 @@ int create_scheduler_queue()
     if (msgid == -1)
     {
         perror("msgget failed");
+        cleanUp();
         exit(1);
     }
     return msgid;
@@ -229,6 +232,7 @@ void dispatch_processes(struct process *processes, int process_count, int schedu
             if (msgsnd(scheduler_queue_id, &message, sizeof(message) - sizeof(long), 0) == -1)
             {
                 perror("msgsnd failed");
+                cleanUp();
                 exit(1);
             }
 

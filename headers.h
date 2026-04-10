@@ -17,7 +17,8 @@ typedef short bool;
 #define false 0
 #define MQKEY 245
 #define SHKEY 300
-#define SHRTKEY 300
+#define SHRTKEY 305
+#define SEMKEY 310
 
 
 ///==============================
@@ -81,40 +82,123 @@ struct process
 
 
 /// @brief Gets the ID of the existing message queue for the scheduler to receive process information upon process arrival
-/// @return The ID of the existing message queue
-int get_scheduler_queue()
+/// @param msgid Pointer to store the ID of the existing message queue
+/// @return Status of the message queue retrieval (0 for success, -1 for failure)
+int get_scheduler_queue(int* msgid)
 {
-    int msgid = msgget(MQKEY, 0444);
-    if (msgid == -1)
+    *msgid = msgget(MQKEY, 0444);
+    if (*msgid == -1)
     {
         perror("msgget failed");
-        exit(1);
+        return -1;
     }
-    return msgid;
+    return 0;
 }
 
 /// @brief Creates a shared memory segment to store the remaining time of the currently running process, allowing the scheduler to preempt it and update the remaining time as needed
-/// @return The ID of the created shared memory segment
-int create_shared_rem_time()
+/// @param shmid Pointer to store the ID of the created shared memory segment
+/// @return Status of the shared memory creation (0 for success, -1 for failure)
+int create_shared_rem_time(int * shmid)
 {
-    int shmid = shmget(SHRTKEY, 4, 0666 | IPC_CREAT);
-    if (shmid == -1)
+    *shmid = shmget(SHRTKEY, 4, 0666 | IPC_CREAT);
+    if (*shmid == -1)
     {
         perror("shmget failed");
-        exit(1);
+        return -1;
     }
-    return shmid;
+    return 0;
 }
 
 /// @brief Gets the ID of the existing shared memory segment for the remaining time of the currently running process, allowing the process to read its remaining time and update it as needed
-/// @return The ID of the existing shared memory segment
-int get_shared_rem_time()
+/// @param shmid Pointer to store the ID of the existing shared memory segment
+/// @return Status of the shared memory retrieval (0 for success, -1 for failure)
+int get_shared_rem_time(int* shmid)
 {
-    int shmid = shmget(SHRTKEY, 4, 0444);
-    if ((int)shmid == -1)
+    *shmid = shmget(SHRTKEY, 4, 0444);
+    if ((int)*shmid == -1)
     {
         perror("shmget failed");
-        exit(1);
+        return -1;
     }
-    return shmid;
+    return 0;
+}
+
+
+union Semun
+{
+    int val;
+};
+
+/// @brief Creates a semaphore with the specified initial value
+/// @return Status of the semaphore creation (0 for success, -1 for failure)
+int create_semaphore()
+{
+    int semid = semget(SEMKEY, 1, 0666 | IPC_CREAT);
+    if (semid == -1)
+    {
+        perror("Error in create sem");
+        return -1;
+    }
+    union Semun semun;
+    semun.val = 0;
+    if (semctl(semid, 0, SETVAL, semun) == -1)
+    {
+        perror("Error in create_semaphore()");
+        return -1;
+    }
+    return 0;
+}
+
+/// @brief Gets the ID of the existing semaphore for synchronizing access to the remaining time shared memory segment, allowing the scheduler and processes to coordinate access to it
+/// @param semid Pointer to store the ID of the existing semaphore
+/// @return Status of the semaphore retrieval (0 for success, -1 for failure)
+int get_semaphore(int* semid)
+{
+    *semid = semget(SEMKEY, 1, 0444);
+    if (*semid == -1)
+    {
+        perror("Error in get_semaphore()");
+        return -1;
+    }
+    return 0;
+}
+
+/// @brief Decrements the specified semaphore by 1, blocking if the semaphore value is 0 or less
+/// @param semid semaphore set ID
+/// @param sem_num semaphore number in the set
+/// @return Status of the semaphore operation (0 for success, -1 for failure)
+int down(int semid, int sem_num)
+{
+    struct sembuf op;
+    
+    op.sem_num = sem_num;
+    op.sem_op = -1;
+    op.sem_flg = !IPC_NOWAIT;
+    
+    if (semop(semid, &op, 1) == -1)
+    {
+        perror("Error in down()");
+        return -1;
+    }
+    return 0;
+}
+
+/// @brief Increments the specified semaphore by 1
+/// @param semid semaphore set ID
+/// @param sem_num semaphore number in the set
+/// @return Status of the semaphore operation (0 for success, -1 for failure)
+int up(int semid, int sem_num)
+{
+    struct sembuf op;
+    
+    op.sem_num = sem_num;
+    op.sem_op = 1;
+    op.sem_flg = !IPC_NOWAIT;
+    
+    if (semop(semid, &op, 1) == -1)
+    {
+        perror("Error in up()");
+        return -1;
+    }
+    return 0;
 }
