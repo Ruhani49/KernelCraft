@@ -1,6 +1,5 @@
 #include "headers.h"
 #define INPUT_FILE "processes.txt"
-#define MQKEY 245
 
 static int scheduler_queue_id; // Global variable to hold the message queue ID for the scheduler (necessary for resource cleanup)
 
@@ -46,6 +45,10 @@ void create_clock();
 /// @brief Creates the scheduler process and passes the parameters to it
 /// @param params The scheduling algorithm choice and its parameters
 void create_scheduler(struct scheduler_params *params);
+
+/// @brief Creates a message queue for the scheduler to receive process information upon process arrival
+/// @return The ID of the created message queue
+int create_scheduler_queue();
 
 /// @brief Dispatches processes to the scheduler based on their arrival times
 /// @param processes The array of processes to dispatch
@@ -197,6 +200,16 @@ void create_scheduler(struct scheduler_params *params)
     }
 }
 
+int create_scheduler_queue()
+{
+    int msgid = msgget(MQKEY, 0666 | IPC_CREAT);
+    if (msgid == -1)
+    {
+        perror("msgget failed");
+        exit(1);
+    }
+    return msgid;
+}
 
 void dispatch_processes(struct process *processes, int process_count, int scheduler_queue_id)
 {

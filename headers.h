@@ -78,11 +78,13 @@ struct process
     int priority;
 };
 
-/// @brief Creates a message queue for the scheduler to receive process information upon process arrival
-/// @return The ID of the created message queue
-int create_scheduler_queue()
+
+
+/// @brief Gets the ID of the existing message queue for the scheduler to receive process information upon process arrival
+/// @return The ID of the existing message queue
+int get_scheduler_queue()
 {
-    int msgid = msgget(MQKEY, 0666 | IPC_CREAT);
+    int msgid = msgget(MQKEY, 0444);
     if (msgid == -1)
     {
         perror("msgget failed");
@@ -90,7 +92,6 @@ int create_scheduler_queue()
     }
     return msgid;
 }
-
 
 /// @brief Creates a shared memory segment to store the remaining time of the currently running process, allowing the scheduler to preempt it and update the remaining time as needed
 /// @return The ID of the created shared memory segment
