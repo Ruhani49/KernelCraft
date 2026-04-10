@@ -146,17 +146,21 @@ void read_file(char *filename, struct process *processes)
 
 void get_user_input(struct scheduler_params *params)
 {
-    printf("Choose a scheduling algorithm:\n");
-    printf("1. HPF\n");
-    printf("2. RR\n");
-    printf("3. FCFS (2-CPU)\n");
-
     params->algorithm[0] = '\0';
     params->quantum[0] = '\0';
     params->steal_cycles[0] = '\0';
     params->load_difference_threshold[0] = '\0';
 
-    scanf("%s", params->algorithm);
+    do
+    {
+        printf("Choose a scheduling algorithm:\n");
+        printf("1. HPF\n");
+        printf("2. RR\n");
+        printf("3. FCFS (2-CPU)\n");
+        scanf("%s", params->algorithm);
+    } while (strcmp(params->algorithm, "2") != 0 && strcmp(params->algorithm, "1") != 0 && strcmp(params->algorithm, "3") != 0);
+    
+    
     if (strcmp(params->algorithm, "2") == 0)
     {
         printf("Enter the quantum time: ");
