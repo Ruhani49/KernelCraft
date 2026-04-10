@@ -4,14 +4,6 @@
 
 static int scheduler_queue_id; // Global variable to hold the message queue ID for the scheduler (necessary for resource cleanup)
 
-/// @brief Struct to hold the process information read from the input file
-struct process
-{
-    int id;
-    int arrival_time;
-    int run_time;
-    int priority;
-};
 
 /// @brief Struct to hold the scheduling algorithm choice and its parameters
 struct scheduler_params
@@ -55,9 +47,7 @@ void create_clock();
 /// @param params The scheduling algorithm choice and its parameters
 void create_scheduler(struct scheduler_params *params);
 
-/// @brief Creates a message queue for the scheduler to receive process information upon process arrival
-/// @return The ID of the created message queue
-int create_scheduler_queue();
+
 
 /// @brief Dispatches processes to the scheduler based on their arrival times
 /// @param processes The array of processes to dispatch
@@ -209,17 +199,7 @@ void create_scheduler(struct scheduler_params *params)
     }
 }
 
-int create_scheduler_queue()
-{
-    key_t key = ftok("scheduler_queue", MQKEY);
-    int msgid = msgget(key, 0666 | IPC_CREAT);
-    if (msgid == -1)
-    {
-        perror("msgget failed");
-        exit(1);
-    }
-    return msgid;
-}
+
 
 void dispatch_processes(struct process *processes, int process_count, int scheduler_queue_id)
 {
