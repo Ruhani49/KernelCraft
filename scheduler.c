@@ -10,7 +10,7 @@
 #define STARTED 0
 #define RESUMED 1
 #define STOPPED 2
-#define FINNISHED 3
+#define FINISHED 3
 
 Queue ready;
 
@@ -190,7 +190,7 @@ const char *stateToString(int state)
         return "resumed";
     case STOPPED:
         return "stopped";
-    case FINNISHED:
+    case FINISHED:
         return "finished";
     default:
         return "unknown";
@@ -216,7 +216,7 @@ void Log(const PCB *pcb, int logState, int TA, float WTA)
             getClk(), pcb->id, stateToString(logState), pcb->arrival,
             pcb->runTime, pcb->remainingTime, pcb->waitTime);
 
-    if (logState == FINNISHED)
+    if (logState == FINISHED)
     {
         fprintf(myFile, " TA %d WTA %.2f", TA, WTA);
     }
@@ -227,7 +227,6 @@ void Log(const PCB *pcb, int logState, int TA, float WTA)
 
 void processFinished(int signum)
 {
-
     int finishTime = getClk();
     if (!currentProcess)
         return;
@@ -235,7 +234,7 @@ void processFinished(int signum)
     int TA = finishTime - currentProcess->arrival;
     float WTA = (float)TA / currentProcess->runTime;
     currentProcess->state = FINISHED;
-    Log(currentProcess, FINNISHED, TA, WTA);
+    Log(currentProcess, FINISHED, TA, WTA);
     int status;
     waitpid(currentProcess->pid, &status, 0);
     free(currentProcess);

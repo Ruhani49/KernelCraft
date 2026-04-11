@@ -99,8 +99,7 @@ void clearResources(int signum)
 void cleanUp(int terminateAll)
 {
     printf("Cleaning up resources...\n");
-    printf("Signaling end of processes...\n");
-    kill(scheduler_process_id, SIGUSR2);
+    
     
     printf("Checking if all messages are processed...\n");
     struct msqid_ds buf;
@@ -116,6 +115,8 @@ void cleanUp(int terminateAll)
     }else
     {
         printf("Detaching from clock...\n");
+        printf("Signaling death of generator...\n");
+        kill(scheduler_process_id, SIGUSR2);
     }
     
     
