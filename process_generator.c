@@ -107,18 +107,21 @@ void cleanUp(int terminateAll)
     {
         msgctl(scheduler_queue_id, IPC_STAT, &buf);
     } while (buf.msg_qnum > 0);
+    
+    
+    if (!terminateAll)
+    {
+        printf("Signaling death of generator...\n");
+        kill(scheduler_process_id, SIGUSR2);
+    }
     printf("Deleting message queue...\n");
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
     if (terminateAll)
     {
         printf("Nuking all processes...\n");
-    }else
-    {
-        printf("Detaching from clock...\n");
-        printf("Signaling death of generator...\n");
-        kill(scheduler_process_id, SIGUSR2);
+    }else{
+        printf("Only terminating generator...\n");
     }
-    
     
     destroyClk(terminateAll);
 }
