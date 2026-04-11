@@ -76,8 +76,8 @@ int main(int argc, char *argv[])
             cleanUp();
             exit(2);
         }
-        char *algorithm = argv[2];
-        if (!strcmp(algorithm, "0"))
+        char *algorithm = argv[1];
+        if (!strcmp(algorithm, "1"))
         {
             FCFS();
         }
@@ -229,9 +229,15 @@ void FCFS()
     initializeQueue(&ready);
     struct msgbuff message;
     int rec_val;
-    while (!isEmpty(&ready) || !generator_done)
+    struct msqid_ds buf;
+    while (1)
     {
-        int currentTime = getClk();
+        if (msgctl(msgq_id, IPC_STAT, &buf) == -1)
+        {
+            perror("msgctl failed");
+            break;
+        }
+
         rec_val = msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR);
         if (rec_val != -1)
         {
@@ -255,9 +261,13 @@ void FCFS()
                     Log(currentProcess, RESUMED, 0, 0);
                 dequeue(&ready);
                 currentProcess->state = RUNNING;
-                Log(currentProcess, STARTED, 0, 0);
                 kill(currentProcess->pid, SIGCONT);
             }
+        }
+
+        if (generator_done && buf.msg_qnum == 0 && isEmpty(&ready) && !currentProcess)
+        {
+            break;
         }
     }
 }
