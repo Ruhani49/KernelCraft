@@ -24,7 +24,8 @@ struct schedMsgbuff
 void clearResources(int);
 
 /// @brief Destroys the clock and any IPC resources used by the process generator
-void cleanUp();
+/// @param terminateAll If true, also terminates the scheduler and any other processes using the clock
+void cleanUp(int terminateAll);
 
 /// @brief Reads the input file and fills the processes array with the process information
 /// @param filename The name of the input file
@@ -74,7 +75,7 @@ int main(int argc, char *argv[])
     // 3. Initiate and create the scheduler and clock processes.
     create_clock();
     scheduler_queue_id = create_scheduler_queue();
-    // create_scheduler(&params);
+    create_scheduler(&params);
     
     // 4. Use this function after creating the clock process to initialize clock
     initClk();
@@ -91,23 +92,35 @@ int main(int argc, char *argv[])
 
 void clearResources(int signum)
 {
-    destroyClk(true);
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
+    destroyClk(true);
     printf("Process Generator terminating!\n");
     exit(0);
 }
 
 void cleanUp(int terminateAll)
 {
+    printf("Cleaning up resources...\n");
+    printf("Signaling end of processes...\n");
     kill(scheduler_process_id, SIGUSR2);
     
+    printf("Checking if all messages are processed...\n");
     struct msqid_ds buf;
     do 
     {
         msgctl(scheduler_queue_id, IPC_STAT, &buf);
     }while (buf.msg_qnum > 0);
-
+    printf("Deleting message queue...\n");
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
+    if (terminateAll)
+    {
+        printf("Nuking all processes...\n");
+    }else
+    {
+        printf("Detaching from clock...\n");
+    }
+    
+    
     destroyClk(terminateAll);
 }
 
@@ -212,6 +225,10 @@ void create_scheduler(struct scheduler_params *params)
         destroyClk(true);
         exit(1);
     }
+    else
+    {
+        scheduler_process_id = pid;
+    }
 }
 
 int create_scheduler_queue()
@@ -242,7 +259,7 @@ void dispatch_processes(struct process *processes, int process_count, int schedu
             if (msgsnd(scheduler_queue_id, &message, sizeof(message) - sizeof(long), 0) == -1)
             {
                 perror("msgsnd failed");
-                cleanUp(1);
+                // cleanUp(1);
                 exit(1);
             }
 
