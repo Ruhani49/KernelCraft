@@ -74,7 +74,7 @@ int main(int argc, char *argv[])
     create_clock();
     scheduler_queue_id = create_scheduler_queue();
     create_scheduler(&params);
-    
+
     // 4. Use this function after creating the clock process to initialize clock
     initClk();
 
@@ -85,7 +85,9 @@ int main(int argc, char *argv[])
     dispatch_processes(processes, process_count, scheduler_queue_id);
 
     // 7. Clear clock resources
+
     cleanUp(0);
+    wait(NULL); // Wait for the scheduler to finish before exiting
 }
 
 void clearResources(int signum)
@@ -99,16 +101,14 @@ void clearResources(int signum)
 void cleanUp(int terminateAll)
 {
     printf("Cleaning up resources...\n");
-    
-    
+
     printf("Checking if all messages are processed...\n");
     struct msqid_ds buf;
     do
     {
         msgctl(scheduler_queue_id, IPC_STAT, &buf);
     } while (buf.msg_qnum > 0);
-    
-    
+
     if (!terminateAll)
     {
         printf("Signaling death of generator...\n");
@@ -119,10 +119,12 @@ void cleanUp(int terminateAll)
     if (terminateAll)
     {
         printf("Nuking all processes...\n");
-    }else{
+    }
+    else
+    {
         printf("Only terminating generator...\n");
     }
-    
+
     destroyClk(terminateAll);
 }
 
