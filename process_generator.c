@@ -210,9 +210,8 @@ void create_scheduler(struct scheduler_params *params)
     }
     else
     {
-        scheduler_process_id = pid; // parent process id (for cleanup)
+        scheduler_process_id = pid; // fork() return in parent = child (scheduler) PID
     }
-}
 }
 
 int create_scheduler_queue()
