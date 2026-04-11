@@ -1,9 +1,8 @@
 #include "headers.h"
 #define INPUT_FILE "processes.txt"
 
-static int scheduler_queue_id; // Global variable to hold the message queue ID for the scheduler (necessary for resource cleanup)
+static int scheduler_queue_id;   // Global variable to hold the message queue ID for the scheduler (necessary for resource cleanup)
 static int scheduler_process_id; // Global variable to hold the scheduler process ID (necessary for cleanup)
-
 
 /// @brief Struct to hold the scheduling algorithm choice and its parameters
 struct scheduler_params
@@ -57,7 +56,6 @@ int create_scheduler_queue();
 /// @param scheduler_queue The ID of the scheduler message queue
 void dispatch_processes(struct process *processes, int process_count, int scheduler_queue);
 
-
 int main(int argc, char *argv[])
 {
     signal(SIGINT, clearResources);
@@ -70,18 +68,18 @@ int main(int argc, char *argv[])
     // 2. Ask the user for the chosen scheduling algorithm and its parameters, if there are any.
     struct scheduler_params params;
     get_user_input(&params);
-    
+
     // 3. Initiate and create the scheduler and clock processes.
     create_clock();
     scheduler_queue_id = create_scheduler_queue();
     // create_scheduler(&params);
-    
+
     // 4. Use this function after creating the clock process to initialize clock
     initClk();
 
     // 5. Create a data structure for processes and provide it with its parameters.
     // Done
-    
+
     // 6. Send the information to the scheduler at the appropriate time.
     dispatch_processes(processes, process_count, scheduler_queue_id);
 
@@ -100,12 +98,12 @@ void clearResources(int signum)
 void cleanUp(int terminateAll)
 {
     kill(scheduler_process_id, SIGUSR2);
-    
+
     struct msqid_ds buf;
-    do 
+    do
     {
         msgctl(scheduler_queue_id, IPC_STAT, &buf);
-    }while (buf.msg_qnum > 0);
+    } while (buf.msg_qnum > 0);
 
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
     destroyClk(terminateAll);
@@ -160,13 +158,11 @@ void get_user_input(struct scheduler_params *params)
         printf("3. FCFS (2-CPU)\n");
         scanf("%s", params->algorithm);
     } while (strcmp(params->algorithm, "2") != 0 && strcmp(params->algorithm, "1") != 0 && strcmp(params->algorithm, "3") != 0);
-    
-    
+
     if (strcmp(params->algorithm, "2") == 0)
     {
         printf("Enter the quantum time: ");
         scanf("%s", params->quantum);
-        
     }
 
     if (strcmp(params->algorithm, "3") == 0)
@@ -212,6 +208,11 @@ void create_scheduler(struct scheduler_params *params)
         destroyClk(true);
         exit(1);
     }
+    else
+    {
+        scheduler_process_id = pid; // parent process id (for cleanup)
+    }
+}
 }
 
 int create_scheduler_queue()
