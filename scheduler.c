@@ -57,6 +57,11 @@ int *remainingTime;
 int semid;
 static int RR_quantum = 1;
 
+// Round robin: signal handler and RR() share this state
+static bool rr_active = false;
+static int rr_quantum_remaining = 0;
+static int rr_switch_overhead = 0;
+
 // helper function that updates the waiting time of a process (PCB)
 static void sync_pcb_wait(PCB *pcb)
 {
@@ -167,14 +172,14 @@ void dequeueProcess(bool overhead)
         if (currentProcess->startTime == -1)
         {
             currentProcess->startTime = getClk();
-            currentProcess->waitTime = getClk() - currentProcess->arrival;
+            sync_pcb_wait(currentProcess);
             createProcess(currentProcess);
             Log(currentProcess, STARTED, 0, 0);
         }
         else
         {
             Log(currentProcess, RESUMED, 0, 0);
-            currentProcess->waitTime = getClk() - currentProcess->arrival - (currentProcess->runTime - currentProcess->remainingTime);
+            sync_pcb_wait(currentProcess);
             kill(currentProcess->pid, SIGCONT);
         }
         dequeue(&ready);
@@ -256,7 +261,7 @@ void processFinished(int signum)
     int finishTime = getClk();
     if (!currentProcess)
         return;
-    currentProcess->waitTime = finishTime - currentProcess->arrival - currentProcess->runTime;
+    sync_pcb_wait(currentProcess);
     int TA = finishTime - currentProcess->arrival;
     float WTA = (float)TA / currentProcess->runTime;
     currentProcess->state = FINISHED;
@@ -266,6 +271,13 @@ void processFinished(int signum)
     waitpid(currentProcess->pid, &status, 0);
     printf("Process %d finished at time %d\n", currentProcess->id, finishTime);
     free(currentProcess);
+    currentProcess = NULL;
+    if (rr_active)
+    {
+        rr_quantum_remaining = 0;
+        rr_switch_overhead = 1;
+        return;
+    }
     dequeueProcess(true);
 }
 
@@ -279,7 +291,6 @@ void FCFS()
     initClk();
     initializeQueue(&ready);
     struct msgbuff message;
-    int rec_val;
     struct msqid_ds buf;
     while (1)
     {
@@ -294,8 +305,8 @@ void FCFS()
             pause();
             continue;
         }
-        rec_val = msgrcv(msgq_id, &message, sizeof(message.process), 1, !IPC_NOWAIT | MSG_NOERROR);
-        if (rec_val != -1)
+        // converted to while loop to handle multiple messages
+        while (msgrcv(msgq_id, &message, sizeof(message.process), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("Received process %d at time %d\n", message.process.id, getClk());
             enqueuePCB(message);
@@ -314,123 +325,129 @@ void HPF()
 
 void RR()
 {
-        initClk();
-        initializeQueue(&ready);
+    rr_active = true;
+    rr_quantum_remaining = 0;
+    rr_switch_overhead = 0;
 
-        FILE *log = fopen("scheduler.log", "w");
-        if (log)
+    initClk();
+    initializeQueue(&ready);
+
+    FILE *log = fopen("scheduler.log", "w");
+    if (log)
+    {
+        fprintf(log, "#At time x process y state arr w total z remain y wait k\n");
+        fclose(log);
+    }
+
+    struct msgbuff message;
+    struct msqid_ds buf;
+
+    sigset_t mask, oldmask;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGUSR1);
+
+    while (1)
+    {
+        wait_next_clock_tick();
+
+        // Gets number of remaining messages from generator
+        if (msgctl(msgq_id, IPC_STAT, &buf) == -1)
         {
-            fprintf(log, "#At time x process y state arr w total z remain y wait k\n");
-            fclose(log);
+            perror("msgctl failed");
+            break;
         }
 
-        struct msgbuff message;
-        struct msqid_ds buf;
+        sigprocmask(SIG_BLOCK, &mask, &oldmask);
 
-        sigset_t mask, oldmask;
-        sigemptyset(&mask);
-        sigaddset(&mask, SIGUSR1);
-
-        int switch_overhead_remaining = 0;
-        int quantum_remaining = 0;
-        int last_running_id = -1;
-        int from_quantum_preempt = 0; // if from_quantum_preempt = 1 then the process was stopped because its quantum finished
-        int rec_val;
-
-        while (1)
+        while (msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
-            wait_next_clock_tick();
+            enqueuePCB(message);
+        }
 
-            if (msgctl(msgq_id, IPC_STAT, &buf) == -1)
+        if (generator_done && buf.msg_qnum == 0 && isEmpty(&ready) && !currentProcess && rr_switch_overhead == 0)
+        {
+            sigprocmask(SIG_SETMASK, &oldmask, NULL);
+            break;
+        }
+
+        //content switch overhead between processes
+        if (rr_switch_overhead > 0)
+        {
+            rr_switch_overhead--;
+            sigprocmask(SIG_SETMASK, &oldmask, NULL);
+            continue;
+        }
+
+        if (currentProcess)
+        {
+            if (currentProcess->remainingTime > 0)
             {
-                perror("msgctl failed");
-                break;
+                currentProcess->remainingTime--;
             }
-            sigprocmask(SIG_BLOCK, &mask, &oldmask);
-            rec_val = msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR);
-            while (rec_val != -1)
+            // Updates shared memory with the remaining time of the current process
+            *remainingTime = currentProcess->remainingTime;
+
+            // Checks if the process has finished
+            if (currentProcess->remainingTime <= 0)
             {
-                // createProcess(message);
-            }
-            if (generator_done && buf.msg_qnum == 0 && isEmpty(&ready) && !currentProcess && switch_overhead_remaining == 0)
-            {
-                sigprocmask(SIG_SETMASK, &oldmask, NULL);
-                break;
-            }
-            if (!currentProcess && last_running_id != -1 && !isEmpty(&ready) && !from_quantum_preempt)
-            {
-                switch_overhead_remaining = 1;
-                last_running_id = -1;
-            }
-            from_quantum_preempt = 0;
-            if (switch_overhead_remaining > 0)
-            {
-                switch_overhead_remaining--;
                 sigprocmask(SIG_SETMASK, &oldmask, NULL);
                 continue;
             }
 
-            if (currentProcess)
+            rr_quantum_remaining--;
+            if (rr_quantum_remaining <= 0)
             {
-                currentProcess->remainingTime = *remainingTime;
-
-                if (currentProcess->remainingTime <= 0)
-                {
-                    last_running_id = currentProcess->id;
-                    sigprocmask(SIG_SETMASK, &oldmask, NULL);
-                    continue;
-                }
-                quantum_remaining--;
-                if (quantum_remaining <= 0)
-                {
-                    sync_pcb_wait(currentProcess);
-                    Log(currentProcess, STOPPED, 0, 0);
-                    if (kill(currentProcess->pid, SIGSTOP) == -1)
-                    {
-                        perror("kill SIGSTOP");
-                    }
-                    enqueueBack(&ready, currentProcess);
-                    currentProcess = NULL;
-                    switch_overhead_remaining = 1;
-                    from_quantum_preempt = 1;
-                    last_running_id = -1;
-                    sigprocmask(SIG_SETMASK, &oldmask, NULL);
-                    continue;
-                }
-            }
-
-            if (!currentProcess && !isEmpty(&ready))
-            {
-                PCB *next = dequeueFront(&ready);
-                currentProcess = next;
-                *remainingTime = currentProcess->remainingTime;
-                quantum_remaining = RR_quantum;
                 sync_pcb_wait(currentProcess);
-                if (currentProcess->startTime == -1)
+                Log(currentProcess, STOPPED, 0, 0);
+                if (kill(currentProcess->pid, SIGSTOP) == -1)
                 {
-                    currentProcess->startTime = getClk();
+                    perror("kill SIGSTOP");
+                }
+                enqueueBack(&ready, currentProcess);
+                currentProcess = NULL;
+                rr_switch_overhead = 1;
+                rr_quantum_remaining = 0;
+                sigprocmask(SIG_SETMASK, &oldmask, NULL);
+                continue;
+            }
+        }
+
+        if (!currentProcess && !isEmpty(&ready))
+        {
+            PCB *next = dequeueFront(&ready);
+            currentProcess = next;
+            *remainingTime = currentProcess->remainingTime;
+            rr_quantum_remaining = RR_quantum;
+            sync_pcb_wait(currentProcess);
+            // First time to start 
+            if (currentProcess->startTime == -1)
+            {
+                currentProcess->startTime = getClk();
+                createProcess(currentProcess);
+                if (currentProcess->pid > 0)
+                {
                     Log(currentProcess, STARTED, 0, 0);
                 }
                 else
                 {
-                    Log(currentProcess, RESUMED, 0, 0);
+                    perror("fork failed");
                 }
-                currentProcess->state = RUNNING;
+            }
+            else
+            {
+                Log(currentProcess, RESUMED, 0, 0);
                 if (kill(currentProcess->pid, SIGCONT) == -1)
                 {
                     perror("kill SIGCONT");
                 }
             }
-            if (currentProcess)
-            {
-                last_running_id = currentProcess->id;
-            }
-            else
-            {
-                last_running_id = -1;
-            }
-            sigprocmask(SIG_SETMASK, &oldmask, NULL);
+            currentProcess->state = RUNNING;
         }
+
+        sigprocmask(SIG_SETMASK, &oldmask, NULL);
+    }
+
+    rr_active = false;
 }
 
 void TwoCPU()
