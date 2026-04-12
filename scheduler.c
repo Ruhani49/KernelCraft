@@ -191,7 +191,7 @@ void dequeueProcess(bool overhead)
             Log(currentProcess, RESUMED, 0, 0);
             printf("[scheduler.c]: Process %d resumed at time %d with remaining time %d\n", currentProcess->id, getClk(), currentProcess->remainingTime);
         }
-        
+
         dequeue(&ready);
         currentProcess->state = RUNNING;
     }
@@ -292,6 +292,7 @@ void Log(const PCB *pcb, int logState, int TA, float WTA)
 
 void processFinished(int signum)
 {
+    printf("[scheduler.c]: Received SIGUSR1, process %d finished at time %d\n", currentProcess ? currentProcess->id : -1, getClk());
     int finishTime = getClk();
     if (!currentProcess)
         return;
@@ -380,7 +381,8 @@ void HPF()
             if (!currentProcess)
             {
                 dequeueProcess(false);
-            }else
+            }
+            else
             {
                 PCB *next = peek(&ready);
                 if (next && next->priority < currentProcess->priority)
@@ -407,7 +409,8 @@ void RR()
     rr_active = true;
     rr_quantum_remaining = 0;
     rr_switch_overhead = 0;
-
+    int logged_end_of_generator = false;
+    int last_decrement_time = 1;
     initClk();
     initializeQueue(&ready);
 
@@ -415,8 +418,6 @@ void RR()
 
     while (1)
     {
-
-        wait_next_clock_tick();
 
         // Gets number of remaining messages from generator
         while (msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
@@ -429,48 +430,59 @@ void RR()
         {
             printf("[scheduler.c]: All processes finished, exiting...\n");
             break;
-        }else if(generator_done){
+        }
+        else if (generator_done && !logged_end_of_generator)
+        {
             printf("[scheduler.c]: Generator done, waiting for remaining processes to finish...\n");
+            logged_end_of_generator = true;
         }
 
         // context switch overhead between processes
         if (rr_switch_overhead > 0)
         {
-            printf("[scheduler.c]: Context switch overhead, remaining: %d\n", rr_switch_overhead);
-            rr_switch_overhead--;
+            if (getClk() - last_decrement_time >= 1)
+            {
+                printf("[scheduler.c]: Context switch overhead at time %d\n", getClk());
+                last_decrement_time = getClk();
+                rr_switch_overhead--;
+            }
             continue;
         }
 
-        if (currentProcess)
+        if (currentProcess && getClk() - last_decrement_time >= 1)
         {
+            last_decrement_time = getClk();
+            printf("[scheduler.c]: Decrementing time quantum for process %d\n", currentProcess->id);
+            rr_quantum_remaining--;
             if (currentProcess->remainingTime > 0)
             {
                 currentProcess->remainingTime--;
             }
-            // Updates shared memory with the remaining time of the current process
-            *remainingTime = currentProcess->remainingTime;
 
-            // Checks if the process has finished
             if (currentProcess->remainingTime <= 0)
             {
+                // Continue to let process signal its completion and be reaped in processFinished handler
                 continue;
             }
-
-            rr_quantum_remaining--;
             if (rr_quantum_remaining <= 0)
             {
-                printf("[scheduler.c]: Time quantum expired for process %d\n", currentProcess->id);
-                sync_pcb_wait(currentProcess);
-                Log(currentProcess, STOPPED, 0, 0);
-                if (kill(currentProcess->pid, SIGSTOP) == -1)
+                if (!isEmpty(&ready))
                 {
-                    perror("kill SIGSTOP");
+                    printf("[scheduler.c]: Time quantum expired for process %d\n", currentProcess->id);
+                    kill(currentProcess->pid, SIGINT);
+                    currentProcess->remainingTime = get_remaining_time();
+                    sync_pcb_wait(currentProcess);
+                    Log(currentProcess, STOPPED, 0, 0);
+                    enqueue(&ready, currentProcess);
+                    currentProcess = NULL;
+                    rr_switch_overhead = 1;
+                    rr_quantum_remaining = 0;
+                    continue;
+                }else{
+                    // No other process is waiting, just reset the quantum
+                    rr_quantum_remaining = RR_quantum;
+                    continue;
                 }
-                enqueue(&ready, currentProcess);
-                currentProcess = NULL;
-                rr_switch_overhead = 1;
-                rr_quantum_remaining = 0;
-                continue;
             }
         }
 
@@ -505,7 +517,6 @@ void RR()
             }
             currentProcess->state = RUNNING;
         }
-        
     }
     rr_active = false;
 }
@@ -542,7 +553,7 @@ void cleanUp()
         kill(currentProcess->pid, SIGKILL);
         free(currentProcess);
     }
-    while(!isEmpty(&ready))
+    while (!isEmpty(&ready))
     {
         PCB *pcb = dequeueFront(&ready);
         if (pcb->pid > 0)
@@ -583,7 +594,6 @@ int create_semaphore(int *semid)
     }
     return 0;
 }
-
 
 void interruptHandler(int signum)
 {
