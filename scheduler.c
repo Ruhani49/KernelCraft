@@ -344,6 +344,9 @@ void RR()
     while (1)
     {
 
+        wait_next_clock_tick();
+
+        // Gets number of remaining messages from generator
         while (msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             enqueuePCB(message);
@@ -360,7 +363,6 @@ void RR()
         {
             printf("Context switch overhead, remaining: %d\n", rr_switch_overhead);
             rr_switch_overhead--;
-            wait_next_clock_tick();
             continue;
         }
 
@@ -376,7 +378,6 @@ void RR()
             // Checks if the process has finished
             if (currentProcess->remainingTime <= 0)
             {
-                wait_next_clock_tick();
                 continue;
             }
 
@@ -394,7 +395,6 @@ void RR()
                 currentProcess = NULL;
                 rr_switch_overhead = 1;
                 rr_quantum_remaining = RR_quantum;
-                wait_next_clock_tick();
                 continue;
             }
         }
@@ -430,7 +430,6 @@ void RR()
             }
             currentProcess->state = RUNNING;
         }
-        wait_next_clock_tick();
     }
     rr_active = false;
 }
