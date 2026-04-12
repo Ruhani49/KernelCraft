@@ -1,6 +1,8 @@
 #include "headers.h"
 #include "queue.h"
 
+#define LOG_FILE "scheduler.log"
+
 // process state
 #define WAITING 0
 #define RUNNING 1
@@ -86,6 +88,12 @@ int main(int argc, char *argv[])
     signal(SIGUSR1, processFinished);
     signal(SIGUSR2, endInput);
     signal(SIGINT, interruptHandler);
+    FILE *log = fopen(LOG_FILE, "w");
+    if (log)
+    {
+        fprintf(log, "#At time x process y state arr w total z remain y wait k\n");
+        fclose(log);
+    }
     if (argc > 1)
     {
         if (create_semaphore(&semid) == -1)
@@ -261,7 +269,7 @@ void Log(const PCB *pcb, int logState, int TA, float WTA)
         return;
     }
 
-    FILE *myFile = fopen("scheduler.log", "a");
+    FILE *myFile = fopen(LOG_FILE, "a");
     if (!myFile)
     {
         perror("fopen scheduler.log");
@@ -403,19 +411,12 @@ void RR()
     initClk();
     initializeQueue(&ready);
 
-    FILE *log = fopen("scheduler.log", "w");
-    if (log)
-    {
-        fprintf(log, "#At time x process y state arr w total z remain y wait k\n");
-        fclose(log);
-    }
-
     struct msgbuff message;
 
     while (1)
     {
 
-        wait_next_clock_tick();
+        
 
         // Gets number of remaining messages from generator
         while (msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
@@ -429,10 +430,10 @@ void RR()
             break;
         }
 
-        // content switch overhead between processes
+        // context switch overhead between processes
         if (rr_switch_overhead > 0)
         {
-            printf("Context switch overhead, remaining: %d\n", rr_switch_overhead);
+            printf("[scheduler.c]: Context switch overhead, remaining: %d\n", rr_switch_overhead);
             rr_switch_overhead--;
             continue;
         }
@@ -455,7 +456,7 @@ void RR()
             rr_quantum_remaining--;
             if (rr_quantum_remaining <= 0)
             {
-                printf("Time quantum expired for process %d\n", currentProcess->id);
+                printf("[scheduler.c]: Time quantum expired for process %d\n", currentProcess->id);
                 sync_pcb_wait(currentProcess);
                 Log(currentProcess, STOPPED, 0, 0);
                 if (kill(currentProcess->pid, SIGSTOP) == -1)
@@ -501,6 +502,7 @@ void RR()
             }
             currentProcess->state = RUNNING;
         }
+        wait_next_clock_tick();
     }
     rr_active = false;
 }
@@ -532,6 +534,20 @@ int *create_shared_rem_time()
 void cleanUp()
 {
     printf("[scheduler.c]: Cleaning up scheduler resources...\n");
+    if (currentProcess)
+    {
+        kill(currentProcess->pid, SIGKILL);
+        free(currentProcess);
+    }
+    while(!isEmpty(&ready))
+    {
+        PCB *pcb = dequeueFront(&ready);
+        if (pcb->pid > 0)
+        {
+            kill(pcb->pid, SIGKILL);
+        }
+        free(pcb);
+    }
     int shm_id;
     get_shared_rem_time(&shm_id);
     shmctl(shm_id, IPC_RMID, (struct shmid_ds *)0);
@@ -568,11 +584,6 @@ int create_semaphore(int *semid)
 
 void interruptHandler(int signum)
 {
-    if (currentProcess)
-    {
-        kill(currentProcess->pid, SIGKILL);
-        free(currentProcess);
-    }
     cleanUp();
     exit(0);
 }
