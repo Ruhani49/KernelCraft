@@ -421,13 +421,16 @@ void RR()
         // Gets number of remaining messages from generator
         while (msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
+            printf("[scheduler.c]: Received process %d at time %d\n", message.process.id, getClk());
             enqueuePCB(message);
         }
 
         if (generator_done && isEmpty(&ready) && !currentProcess && rr_switch_overhead == 0)
         {
-
+            printf("[scheduler.c]: All processes finished, exiting...\n");
             break;
+        }else if(generator_done){
+            printf("[scheduler.c]: Generator done, waiting for remaining processes to finish...\n");
         }
 
         // context switch overhead between processes
@@ -502,7 +505,7 @@ void RR()
             }
             currentProcess->state = RUNNING;
         }
-
+        
     }
     rr_active = false;
 }
