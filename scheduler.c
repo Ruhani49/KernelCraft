@@ -360,6 +360,7 @@ void HPF()
     initializeQueue(&ready);
     struct msgbuff message;
     struct msqid_ds buf;
+    // BUG if a process is finished when another process arrives with higher priority than the currently running process. Then the finished process will not have the chance to notify the scheduler of its completion and will be pre-empted with remaining time 0.
     while (1)
     {
         if (generator_done && isEmpty(&ready) && !currentProcess)
