@@ -94,15 +94,15 @@ void clearResources(int signum)
 {
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
     destroyClk(true);
-    printf("Process Generator terminating!\n");
+    printf("[process_generator.c]: Process Generator terminating!\n");
     exit(0);
 }
 
 void cleanUp(int terminateAll)
 {
-    printf("Cleaning up resources...\n");
+    printf("[process_generator.c]: Cleaning up resources...\n");
 
-    printf("Checking if all messages are processed...\n");
+    printf("[process_generator.c]: Checking if all messages are processed...\n");
     struct msqid_ds buf;
     do
     {
@@ -111,18 +111,18 @@ void cleanUp(int terminateAll)
 
     if (!terminateAll)
     {
-        printf("Signaling death of generator...\n");
+        printf("[process_generator.c]: Signaling death of generator...\n");
         kill(scheduler_process_id, SIGUSR2);
     }
-    printf("Deleting message queue...\n");
+    printf("[process_generator.c]: Deleting message queue...\n");
     msgctl(scheduler_queue_id, IPC_RMID, NULL);
     if (terminateAll)
     {
-        printf("Nuking all processes...\n");
+        printf("[process_generator.c]: Nuking all processes...\n");
     }
     else
     {
-        printf("Only terminating generator...\n");
+        printf("[process_generator.c]: Only terminating generator...\n");
     }
 
     destroyClk(terminateAll);
@@ -261,11 +261,11 @@ void dispatch_processes(struct process *processes, int process_count, int schedu
             if (msgsnd(scheduler_queue_id, &message, sizeof(message) - sizeof(long), 0) == -1)
             {
                 perror("msgsnd failed");
-                // cleanUp(1);
+                cleanUp(1);
                 exit(1);
             }
 
-            printf("Dispatched process %d at time %d\n", processes[i].id, current_time);
+            printf("[process_generator.c]: Dispatched process %d at time %d\n", processes[i].id, current_time);
             dispatched_count++;
             i++;
         }

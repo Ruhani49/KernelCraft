@@ -85,7 +85,7 @@ void enqueueFront(Queue *q, struct PCB *value)
     q->size++;
 }
 
-void enqueueBack(Queue *q, struct PCB *value)
+void enqueue(Queue *q, struct PCB *value)
 {
     QueueNode *node = createNode(value, 0);
     if (node == NULL)
@@ -156,12 +156,6 @@ void enqueueByPriority(Queue *q, struct PCB *value, int priority)
     q->size++;
 }
 
-// Function to add an element to the queue (Enqueue
-// operation)
-void enqueue(Queue *q, struct PCB *value)
-{
-    enqueueBack(q, value);
-}
 
 struct PCB *dequeueFront(Queue *q)
 {

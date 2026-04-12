@@ -45,6 +45,7 @@ void HPF();
 void RR();
 void TwoCPU();
 int get_remaining_time();
+void interruptHandler(int signum);
 void cleanUp();
 int create_semaphore(int *semid);
 
@@ -84,6 +85,7 @@ int main(int argc, char *argv[])
 
     signal(SIGUSR1, processFinished);
     signal(SIGUSR2, endInput);
+    signal(SIGINT, interruptHandler);
     if (argc > 1)
     {
         if (create_semaphore(&semid) == -1)
@@ -102,10 +104,6 @@ int main(int argc, char *argv[])
         char *algorithm = argv[1];
         if (!strcmp(algorithm, "1"))
         {
-            FCFS();
-        }
-        else if (!strcmp(algorithm, "1"))
-        {
             HPF();
         }
         else if (!strcmp(algorithm, "2"))
@@ -121,7 +119,8 @@ int main(int argc, char *argv[])
         }
         else if (!strcmp(algorithm, "3"))
         {
-            TwoCPU();
+            FCFS();
+            // TwoCPU();
         }
         else
         {
@@ -175,13 +174,16 @@ void dequeueProcess(bool overhead)
             sync_pcb_wait(currentProcess);
             createProcess(currentProcess);
             Log(currentProcess, STARTED, 0, 0);
+            printf("[scheduler.c]: Process %d started at time %d\n", currentProcess->id, getClk());
         }
         else
         {
-            Log(currentProcess, RESUMED, 0, 0);
             sync_pcb_wait(currentProcess);
             kill(currentProcess->pid, SIGCONT);
+            Log(currentProcess, RESUMED, 0, 0);
+            printf("[scheduler.c]: Process %d resumed at time %d with remaining time %d\n", currentProcess->id, getClk(), currentProcess->remainingTime);
         }
+        
         dequeue(&ready);
         currentProcess->state = RUNNING;
     }
@@ -209,6 +211,30 @@ void enqueuePCB(struct msgbuff message)
     block->pid = -1;
 
     enqueue(&ready, block);
+}
+
+void enqueuePCBHPF(struct msgbuff message)
+{
+    struct process process = message.process;
+    PCB *block = (PCB *)malloc(sizeof(PCB));
+
+    if (!block)
+    {
+        perror("malloc PCB");
+        return;
+    }
+
+    block->startTime = -1;
+    block->remainingTime = process.run_time;
+    block->runTime = process.run_time;
+    block->waitTime = 0;
+    block->state = WAITING;
+    block->arrival = process.arrival_time;
+    block->id = process.id;
+    block->priority = process.priority;
+    block->pid = -1;
+
+    enqueueByPriority(&ready, block, process.priority);
 }
 
 const char *stateToString(int state)
@@ -261,15 +287,16 @@ void processFinished(int signum)
     int finishTime = getClk();
     if (!currentProcess)
         return;
+    currentProcess->remainingTime = 0;
     sync_pcb_wait(currentProcess);
     int TA = finishTime - currentProcess->arrival;
     float WTA = (float)TA / currentProcess->runTime;
     currentProcess->state = FINISHED;
-    currentProcess->remainingTime = 0;
     Log(currentProcess, FINISHED, TA, WTA);
     int status;
+    // Reap the finished child process to prevent zombies
     waitpid(currentProcess->pid, &status, 0);
-    printf("Process %d finished at time %d\n", currentProcess->id, finishTime);
+    printf("[scheduler.c]: Process %d finished at time %d\n", currentProcess->id, finishTime);
     free(currentProcess);
     currentProcess = NULL;
     if (rr_active)
@@ -306,7 +333,7 @@ void FCFS()
             continue;
         }
         // converted to while loop to handle multiple messages
-        while (msgrcv(msgq_id, &message, sizeof(message.process), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
+        while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.process), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("Received process %d at time %d\n", message.process.id, getClk());
             enqueuePCB(message);
@@ -320,7 +347,51 @@ void FCFS()
 
 void HPF()
 {
-    // TODO
+    initClk();
+    initializeQueue(&ready);
+    struct msgbuff message;
+    struct msqid_ds buf;
+    while (1)
+    {
+        if (generator_done && isEmpty(&ready) && !currentProcess)
+        {
+            printf("[scheduler.c]: All processes finished, exiting...\n");
+            break;
+        }
+        else if (generator_done)
+        {
+            printf("[scheduler.c]: Generator done, waiting for remaining processes to finish...\n");
+            pause();
+            continue;
+        }
+
+        while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.process), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
+        {
+            printf("[scheduler.c]: Received process %d at time %d\n", message.process.id, getClk());
+            enqueuePCBHPF(message);
+            if (!currentProcess)
+            {
+                dequeueProcess(false);
+            }else
+            {
+                PCB *next = peek(&ready);
+                if (next && next->priority < currentProcess->priority)
+                {
+                    // Preempt the current process and log the preemption event
+                    kill(currentProcess->pid, SIGINT);
+                    currentProcess->state = WAITING;
+                    currentProcess->remainingTime = get_remaining_time();
+                    sync_pcb_wait(currentProcess);
+                    Log(currentProcess, STOPPED, 0, 0);
+                    printf("[scheduler.c]: Process %d preempted at time %d\n", currentProcess->id, getClk());
+                    // Re-enqueue the preempted process with its original priority
+                    enqueueByPriority(&ready, currentProcess, currentProcess->priority);
+                    // Dequeue the next process to run
+                    dequeueProcess(true);
+                }
+            }
+        }
+    }
 }
 
 void RR()
@@ -403,7 +474,7 @@ void RR()
                 {
                     perror("kill SIGSTOP");
                 }
-                enqueueBack(&ready, currentProcess);
+                enqueue(&ready, currentProcess);
                 currentProcess = NULL;
                 rr_switch_overhead = 1;
                 rr_quantum_remaining = 0;
@@ -476,7 +547,7 @@ int *create_shared_rem_time()
 
 void cleanUp()
 {
-    printf("Cleaning up scheduler resources...\n");
+    printf("[scheduler.c]: Cleaning up scheduler resources...\n");
     int shm_id;
     get_shared_rem_time(&shm_id);
     shmctl(shm_id, IPC_RMID, (struct shmid_ds *)0);
@@ -485,7 +556,7 @@ void cleanUp()
 
 int get_remaining_time()
 {
-
+    down(semid, 0);
     return *remainingTime;
 }
 
@@ -508,4 +579,16 @@ int create_semaphore(int *semid)
         return -1;
     }
     return 0;
+}
+
+
+void interruptHandler(int signum)
+{
+    if (currentProcess)
+    {
+        kill(currentProcess->pid, SIGKILL);
+        free(currentProcess);
+    }
+    cleanUp();
+    exit(0);
 }

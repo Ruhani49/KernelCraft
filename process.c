@@ -1,7 +1,7 @@
 #include "headers.h"
 
 int remainingtime;
-
+int proc_start;
 
 /// @brief Updates the remaining time in the shared memory segment.
 void update_shm()
@@ -15,6 +15,7 @@ void update_shm()
     
     int *shmaddr = (int *) shmat(shmid, (void *)0, 0);
     *shmaddr = remainingtime;
+    printf("[process.c]: Updated shared memory with remaining time: %d\n", remainingtime);
     shmdt(shmaddr);
 }
 
@@ -26,6 +27,7 @@ void unlock_shm(){
         destroyClk(false);
         exit(1);
     }
+    printf("[process.c]: Unlocked shared memory semaphore\n");
 }
 
 void preempt()
@@ -38,6 +40,8 @@ void preempt()
 
 void cont()
 {
+    printf("[process.c]: Received SIGCONT, resuming execution at time: %d with remaining time: %d\n", getClk(), remainingtime);
+    proc_start = getClk();
     return;
 }
 
@@ -46,10 +50,8 @@ int main(int agrc, char * argv[])
     initClk();
     signal(SIGCONT, cont);
     signal(SIGINT, preempt);
-    
-
     remainingtime = atoi(argv[1]);
-    int proc_start = getClk();
+    proc_start = getClk();
     while (remainingtime > 0)
     {
         if (getClk() - proc_start >= 1)
@@ -58,7 +60,7 @@ int main(int agrc, char * argv[])
             proc_start = getClk();
         }
     }
-    
+    printf("[process.c]: Process finished execution, at time: %d\n", getClk());
     destroyClk(false);
     
     kill(getppid(), SIGUSR1);
