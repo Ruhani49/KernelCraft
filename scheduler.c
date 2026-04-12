@@ -405,7 +405,7 @@ void HPF()
 void RR()
 {
     rr_active = true;
-    rr_quantum_remaining = RR_quantum;
+    rr_quantum_remaining = 0;
     rr_switch_overhead = 0;
 
     initClk();
@@ -416,7 +416,7 @@ void RR()
     while (1)
     {
 
-        
+        wait_next_clock_tick();
 
         // Gets number of remaining messages from generator
         while (msgrcv(msgq_id, &message, sizeof(message.process), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
@@ -466,7 +466,7 @@ void RR()
                 enqueue(&ready, currentProcess);
                 currentProcess = NULL;
                 rr_switch_overhead = 1;
-                rr_quantum_remaining = RR_quantum;
+                rr_quantum_remaining = 0;
                 continue;
             }
         }
@@ -502,7 +502,7 @@ void RR()
             }
             currentProcess->state = RUNNING;
         }
-        wait_next_clock_tick();
+
     }
     rr_active = false;
 }
