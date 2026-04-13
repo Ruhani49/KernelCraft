@@ -1,9 +1,8 @@
-#include "headers.h"
 #include "scheduler.h"
-
+#include "queue.h"
 
 bool generator_done = false;
-
+Queue ready;
 PCB *currentProcess = NULL;
 int msgq_id;
 static int semid;
@@ -96,10 +95,10 @@ void FCFS()
         while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(message, 0);
+            enqueuePCB(&ready, message, 0);
             if (!currentProcess)
             {
-                dequeuePCB(false);
+                dequeuePCB(&ready, false, currentProcess);
             }
         }
     }
@@ -129,10 +128,10 @@ void HPF()
         while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(message, 1);
+            enqueuePCB(&ready, message, 1);
             if (!currentProcess)
             {
-                dequeuePCB(false);
+                dequeuePCB(&ready, false, currentProcess);
             }
             else
             {
@@ -154,7 +153,7 @@ void HPF()
                     enqueueByPriority(&ready, currentProcess, currentProcess->priority);
                     // Dequeue the next process to run
                     most_recent_start_time = getClk();
-                    dequeuePCB(true);
+                    dequeuePCB(&ready, true, currentProcess);
                 }
             }
         }
@@ -180,7 +179,7 @@ void RR(int quantum)
         while (msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(message, 0);
+            enqueuePCB(&ready, message, 0);
         }
 
         if (generator_done && isEmpty(&ready) && !currentProcess && rr_switch_overhead == 0)
@@ -342,7 +341,7 @@ int create_semaphore(int *semid)
     return 0;
 }
 
-void interruptHandler(int signum)
+void interruptHandler()
 {
     cleanUp();
     exit(0);
@@ -386,7 +385,7 @@ void executeProcess(PCB *block)
     block->pid = pid;
 }
 
-void enqueuePCB(struct schedMsgbuff message, int byPriority)
+void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
 {
     struct process process = message.mprocess;
     PCB *block = (PCB *)malloc(sizeof(PCB));
@@ -414,9 +413,9 @@ void enqueuePCB(struct schedMsgbuff message, int byPriority)
     }
 }
 
-void dequeuePCB(bool overhead)
+void dequeuePCB(Queue *queue, bool overhead, PCB* currentProcess)
 {
-    currentProcess = peek(&ready);
+    currentProcess = peek(queue);
     if (currentProcess)
     {
         if (overhead)
@@ -445,7 +444,7 @@ void dequeuePCB(bool overhead)
 }
 
 
-void processFinished(int signum)
+void processFinished()
 {
     printf("[scheduler.c]: Received SIGUSR1, process %d finished at time %d\n", currentProcess ? currentProcess->id : -1, getClk());
     int finishTime = getClk();
@@ -469,7 +468,7 @@ void processFinished(int signum)
         rr_switch_overhead = 1;
         return;
     }
-    dequeuePCB(true);
+    dequeuePCB(&ready, true, currentProcess);
 }
 
 const char *stateToString(int state)
@@ -517,7 +516,7 @@ void logProcess(const PCB *pcb, int logState, int TA, float WTA)
     fclose(myFile);
 }
 
-void endInput(int signum)
+void endInput()
 {
     generator_done = true;
 }

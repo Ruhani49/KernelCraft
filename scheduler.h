@@ -1,6 +1,9 @@
+#ifndef SCHED_H
+#define SCHED_H
+#include "headers.h"
 #include "queue.h"
 #define LOG_FILE "scheduler.log"
-;
+
 // process state
 #define WAITING 0
 #define RUNNING 1
@@ -11,8 +14,6 @@
 #define STOPPED 2
 #define FINISHED 3
 
-
-Queue ready;
 
 
 
@@ -32,12 +33,12 @@ typedef struct PCB
 
 /// @brief Dequeues a process from the ready queue and starts/resumes it, depending on whether it has been started before. If `overhead` is true, also accounts for context switch overhead time.
 /// @param overhead Specifies whether to account for context switch overhead time when starting/resuming the process.
-void dequeuePCB(bool overhead);
+void dequeuePCB(Queue *queue, bool overhead, PCB* currentProcess);
 
 /// @brief Creates a process control block and adds it to the ready queue.
 /// @param message The message containing the process information.
 /// @param byPriority Flag indicating whether to enqueue by priority (for HPF) or just enqueue at the back. (for RR and FCFS)
-void enqueuePCB(struct schedMsgbuff message, int byPriority);
+void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority);
 
 
 /// @brief Executes the process represented by `block`, starting it if it hasn't been started before or resuming it if it has been preempted.
@@ -60,13 +61,11 @@ void logProcess(const PCB *pcb, int logState, int TA, float WTA);
 
 
 /// @brief Handler for the SIGUSR1 signal sent by the process itself upon termination. Logs the process's finish event and updates its state accordingly.
-/// @param signum 
-void processFinished(int signum);
+void processFinished();
 
 
 /// @brief Handler for the SIGUSR2 signal sent by the process generator to indicate that no more processes will be arriving. Sets a flag.
-/// @param signum 
-void endInput(int signum);
+void endInput();
 
 /// @brief Scheduling algorithm: First-Come-First-Serve.
 void FCFS();
@@ -83,8 +82,7 @@ void TwoCPU();
 
 
 /// @brief Interrupt handler for SIGINT to clean up resources and terminate the scheduler gracefully.
-/// @param signum 
-void interruptHandler(int signum);
+void interruptHandler();
 
 /// @brief Cleans up resources used by the scheduler and any IPC resources.
 void cleanUp();
@@ -105,3 +103,6 @@ void sync_pcb_wait(PCB *pcb);
 
 /// @brief Utility function to wait until the next clock tick.
 void wait_next_clock_tick();
+
+
+#endif
