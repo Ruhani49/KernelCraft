@@ -73,6 +73,13 @@ struct process
     int priority;
 };
 
+/// @brief Struct for messages sent to the scheduler, containing the process information
+struct schedMsgbuff
+{
+    long mtype;
+    struct process mprocess;
+};
+
 /// @brief Gets the ID of the existing message queue for the scheduler to receive process information upon process arrival
 /// @param msgid Pointer to store the ID of the existing message queue
 /// @return Status of the message queue retrieval (0 for success, -1 for failure)

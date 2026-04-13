@@ -1,0 +1,107 @@
+#include "queue.h"
+#define LOG_FILE "scheduler.log"
+;
+// process state
+#define WAITING 0
+#define RUNNING 1
+
+// log state
+#define STARTED 0
+#define RESUMED 1
+#define STOPPED 2
+#define FINISHED 3
+
+
+Queue ready;
+
+
+
+typedef struct PCB
+{
+    int id;
+    int pid;
+    int arrival;
+    int runTime;
+    int startTime;
+    int remainingTime;
+    int waitTime;
+    int priority;
+    int state;
+} PCB;
+
+
+/// @brief Dequeues a process from the ready queue and starts/resumes it, depending on whether it has been started before. If `overhead` is true, also accounts for context switch overhead time.
+/// @param overhead Specifies whether to account for context switch overhead time when starting/resuming the process.
+void dequeuePCB(bool overhead);
+
+/// @brief Creates a process control block and adds it to the ready queue.
+/// @param message The message containing the process information.
+/// @param byPriority Flag indicating whether to enqueue by priority (for HPF) or just enqueue at the back. (for RR and FCFS)
+void enqueuePCB(struct schedMsgbuff message, int byPriority);
+
+
+/// @brief Executes the process represented by `block`, starting it if it hasn't been started before or resuming it if it has been preempted.
+/// @param block The process control block representing the process to execute.
+void executeProcess(PCB *block);
+
+
+/// @brief Utility function to get the state as a string for logging purposes.
+/// @param state The state to convert to a string.
+/// @return string representation of the state.
+const char *stateToString(int state);
+
+
+/// @brief Logs the state of a process to the log file.
+/// @param pcb The process control block representing the process to log.
+/// @param logState The state to log.
+/// @param TA The turn-around time.
+/// @param WTA The weighted turn-around time.
+void logProcess(const PCB *pcb, int logState, int TA, float WTA);
+
+
+/// @brief Handler for the SIGUSR1 signal sent by the process itself upon termination. Logs the process's finish event and updates its state accordingly.
+/// @param signum 
+void processFinished(int signum);
+
+
+/// @brief Handler for the SIGUSR2 signal sent by the process generator to indicate that no more processes will be arriving. Sets a flag.
+/// @param signum 
+void endInput(int signum);
+
+/// @brief Scheduling algorithm: First-Come-First-Serve.
+void FCFS();
+
+/// @brief Scheduling algorithm: Highest-Priority-First.
+void HPF();
+
+/// @brief Scheduling algorithm: Round Robin.
+/// @param quantum The time quantum to use for Round Robin scheduling. Must be greater than 0.
+void RR(int quantum);
+
+/// @brief Scheduling algorithm: Two-CPU First-Come-First-Serve.
+void TwoCPU();
+
+
+/// @brief Interrupt handler for SIGINT to clean up resources and terminate the scheduler gracefully.
+/// @param signum 
+void interruptHandler(int signum);
+
+/// @brief Cleans up resources used by the scheduler and any IPC resources.
+void cleanUp();
+
+/// @brief Creates a semaphore for synchronizing access to shared resources between the scheduler and the processes.
+/// @param semid Semaphore ID to store the created semaphore's ID.
+/// @return Status of the semaphore creation. (0 for success, -1 for failure)
+int create_semaphore(int *semid);
+
+/// @brief Creates a shared memory segment to store the remaining time of the currently running process, allowing the scheduler to preempt it and update the remaining time as needed.
+/// @return The ID of the created shared memory segment.
+int *create_shared_rem_time();
+
+/// @brief Updates the waiting time of a process (PCB) based on the current clock time, its arrival time, its total run time, and its remaining time.
+/// @param pcb The process control block representing the process to update the waiting time for.
+void sync_pcb_wait(PCB *pcb);
+
+
+/// @brief Utility function to wait until the next clock tick.
+void wait_next_clock_tick();

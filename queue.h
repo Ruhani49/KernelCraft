@@ -1,4 +1,3 @@
-// C Program to demonstrate how to Implement a queue
 #ifndef QUEUE_H
 #define QUEUE_H
 
