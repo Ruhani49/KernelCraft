@@ -34,6 +34,6 @@ int main(int agrc, char * argv[])
     printf("[process.c]: Process finished execution, at time: %d\n", getClk());
     destroyClk(false);
     
-    kill(getppid(), SIGUSR1);
+    exit(0);
     return 0;
 }

@@ -15,6 +15,9 @@
 #define FINISHED 3
 
 
+#define SWITCH_OVERHEAD 1
+#define STEAL_OVERHEAD 3
+
 
 
 typedef struct PCB

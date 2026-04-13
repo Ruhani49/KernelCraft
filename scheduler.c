@@ -1,25 +1,32 @@
 #include "scheduler.h"
 #include "queue.h"
 
-bool generator_done = false;
-Queue ready;
-PCB *currentProcess = NULL;
-int msgq_id;
+static bool generator_done = false;
+static Queue cpu1_queue;
+static Queue cpu2_queue;
+static PCB *currentProcess = NULL;
+static int msgq_id;
 static int semid;
+
+// TODO Add a pcb array to store processes.
+
+
 
 // Round robin: signal handler and RR() share this state
 static bool rr_active = false;
 static int rr_quantum_remaining = 0;
 static int rr_switch_overhead = 0;
 
-
+// TwoCPU: signal handler and TwoCPU() share this state
+static bool twocpu_active = false;
+static int twocpu_switch_overhead = 0;
 
 int main(int argc, char *argv[])
 {
 
-    signal(SIGUSR1, processFinished);
+    signal(SIGCHLD, processFinished);
     signal(SIGUSR2, endInput);
-    signal(SIGINT, interruptHandler);
+    
     FILE *log = fopen(LOG_FILE, "w");
     if (log)
     {
@@ -28,22 +35,18 @@ int main(int argc, char *argv[])
     }
     if (argc > 1)
     {
-        if (create_semaphore(&semid) == -1)
-        {
-            cleanUp();
-            exit(3);
-        }
 
         int status = get_scheduler_queue(&msgq_id);
         if (status == -1)
         {
-            cleanUp();
             exit(2);
         }
+        
         char *algorithm = argv[1];
         if (!strcmp(algorithm, "1"))
         {
             HPF();
+            
         }
         else if (!strcmp(algorithm, "2"))
         {
@@ -69,19 +72,26 @@ int main(int argc, char *argv[])
     {
         printf("invalid input\n");
     }
-    cleanUp();
+    
     destroyClk(true);
 }
 
 void FCFS()
 {
     initClk();
-    initializeQueue(&ready);
+    initializeQueue(&cpu1_queue);
+    if(create_semaphore(&semid) == -1)
+    {
+        perror("Error in create_semaphore");
+        cleanUp();
+        exit(1);
+    }
+    signal(SIGINT, interruptHandler);
     struct schedMsgbuff message;
     struct msqid_ds buf;
     while (1)
     {
-        if (generator_done && isEmpty(&ready) && !currentProcess)
+        if (generator_done && isEmpty(&cpu1_queue) && !currentProcess)
         {
             printf("All processes finished, exiting...\n");
             break;
@@ -95,10 +105,10 @@ void FCFS()
         while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(&ready, message, 0);
+            enqueuePCB(&cpu1_queue, message, 0);
             if (!currentProcess)
             {
-                dequeuePCB(&ready, false, currentProcess);
+                dequeuePCB(&cpu1_queue, false, currentProcess);
             }
         }
     }
@@ -107,13 +117,20 @@ void FCFS()
 void HPF()
 {
     initClk();
-    initializeQueue(&ready);
+    initializeQueue(&cpu1_queue);
+    if(create_semaphore(&semid) == -1)
+    {
+        perror("Error in create_semaphore");
+        cleanUp();
+        exit(1);
+    }
+    signal(SIGINT, interruptHandler);
     struct schedMsgbuff message;
     struct msqid_ds buf;
     int most_recent_start_time = getClk();
     while (1)
     {
-        if (generator_done && isEmpty(&ready) && !currentProcess)
+        if (generator_done && isEmpty(&cpu1_queue) && !currentProcess)
         {
             printf("[scheduler.c]: All processes finished, exiting...\n");
             break;
@@ -128,14 +145,14 @@ void HPF()
         while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(&ready, message, 1);
+            enqueuePCB(&cpu1_queue, message, 1);
             if (!currentProcess)
             {
-                dequeuePCB(&ready, false, currentProcess);
+                dequeuePCB(&cpu1_queue, false, currentProcess);
             }
             else
             {
-                PCB *next = peek(&ready);
+                PCB *next = peek(&cpu1_queue);
                 if (next && next->priority < currentProcess->priority)
                 {
                     // Preempt the current process and log the preemption event
@@ -150,14 +167,15 @@ void HPF()
                     logProcess(currentProcess, STOPPED, 0, 0);
                     printf("[scheduler.c]: Process %d preempted at time %d\n", currentProcess->id, getClk());
                     // Re-enqueue the preempted process with its original priority
-                    enqueueByPriority(&ready, currentProcess, currentProcess->priority);
+                    enqueueByPriority(&cpu1_queue, currentProcess, currentProcess->priority);
                     // Dequeue the next process to run
                     most_recent_start_time = getClk();
-                    dequeuePCB(&ready, true, currentProcess);
+                    dequeuePCB(&cpu1_queue, true, currentProcess);
                 }
             }
         }
     }
+    cleanUp();
 }
 
 void RR(int quantum)
@@ -166,9 +184,16 @@ void RR(int quantum)
     rr_quantum_remaining = 0;
     rr_switch_overhead = 0;
     int logged_end_of_generator = false;
-    int last_decrement_time = 1;
+    int last_clock_update = 1;
     initClk();
-    initializeQueue(&ready);
+    initializeQueue(&cpu1_queue);
+    if(create_semaphore(&semid) == -1)
+    {
+        perror("Error in create_semaphore");
+        cleanUp();
+        exit(1);
+    }
+    signal(SIGINT, interruptHandler);
 
     struct schedMsgbuff message;
 
@@ -179,10 +204,10 @@ void RR(int quantum)
         while (msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(&ready, message, 0);
+            enqueuePCB(&cpu1_queue, message, 0);
         }
 
-        if (generator_done && isEmpty(&ready) && !currentProcess && rr_switch_overhead == 0)
+        if (generator_done && isEmpty(&cpu1_queue) && !currentProcess && rr_switch_overhead == 0)
         {
             printf("[scheduler.c]: All processes finished, exiting...\n");
             break;
@@ -196,25 +221,26 @@ void RR(int quantum)
         // context switch overhead between processes
         if (rr_switch_overhead > 0)
         {
-            if (getClk() - last_decrement_time >= 1)
+            if (getClk() - last_clock_update >= 1)
             {
                 printf("[scheduler.c]: Context switch overhead at time %d\n", getClk());
-                last_decrement_time = getClk();
+                last_clock_update = getClk();
                 rr_switch_overhead--;
             }
             continue;
         }
 
-        if (currentProcess && getClk() - last_decrement_time >= 1)
+        if (currentProcess && getClk() - last_clock_update >= 1)
         {
-            last_decrement_time = getClk();
-            printf("[scheduler.c]: Decrementing time quantum for process %d\n", currentProcess->id);
+            last_clock_update = getClk();
+            printf("[scheduler.c]: Decrementing time quantum for process %d at time %d\n", currentProcess->id, getClk());
             rr_quantum_remaining--;
             if (currentProcess->remainingTime > 0)
             {
                 currentProcess->remainingTime--;
+                
             }
-
+            
             if (currentProcess->remainingTime <= 0)
             {
                 // Continue to let process signal its completion and be reaped in processFinished handler
@@ -222,28 +248,24 @@ void RR(int quantum)
             }
             if (rr_quantum_remaining <= 0)
             {
-                if (!isEmpty(&ready))
+                if (!isEmpty(&cpu1_queue))
                 {
-                    printf("[scheduler.c]: Time quantum expired for process %d\n", currentProcess->id);
+                    printf("[scheduler.c]: Time quantum expired for process %d at time %d\n", currentProcess->id, getClk());
                     kill(currentProcess->pid, SIGINT);
                     sync_pcb_wait(currentProcess);
                     logProcess(currentProcess, STOPPED, 0, 0);
-                    enqueue(&ready, currentProcess);
+                    enqueue(&cpu1_queue, currentProcess);
                     currentProcess = NULL;
-                    rr_switch_overhead = 1;
+                    rr_switch_overhead = SWITCH_OVERHEAD;
                     rr_quantum_remaining = 0;
-                    continue;
                 }else{
                     // No other process is waiting, just reset the quantum
                     rr_quantum_remaining = quantum;
-                    continue;
                 }
             }
-        }
-
-        if (!currentProcess && !isEmpty(&ready))
+        }else if (!currentProcess && !isEmpty(&cpu1_queue))
         {
-            PCB *next = dequeueFront(&ready);
+            PCB *next = dequeueFront(&cpu1_queue);
             currentProcess = next;
             rr_quantum_remaining = quantum;
             sync_pcb_wait(currentProcess);
@@ -271,13 +293,54 @@ void RR(int quantum)
             }
             currentProcess->state = RUNNING;
         }
+        else if (getClk() - last_clock_update >= 1)
+        {
+            last_clock_update = getClk();
+        }
+        
     }
+    cleanUp();
     rr_active = false;
 }
 
 void TwoCPU()
 {
-    // TODO
+    
+    initClk();
+    initializeQueue(&cpu1_queue);
+    initializeQueue(&cpu2_queue);
+    if(create_semaphore(&semid) == -1)
+    {
+        perror("Error in create_semaphore");
+        cleanUp();
+        exit(1);
+    }
+    signal(SIGINT, interruptHandler);
+    struct schedMsgbuff message;
+    struct msqid_ds buf;
+    while (1)
+    {
+        if (generator_done && isEmpty(&cpu1_queue) && isEmpty(&cpu2_queue) && !currentProcess)
+        {
+            printf("All processes finished, exiting...\n");
+            break;
+        }
+        else if (generator_done)
+        {
+            printf("Generator done, waiting for remaining processes to finish...\n");
+            pause();
+            continue;
+        }
+        while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
+        {
+            printf("Received process %d at time %d\n", message.mprocess.id, getClk());
+            enqueuePCB(&cpu1_queue, message, 0);
+            if (!currentProcess)
+            {
+                dequeuePCB(&cpu1_queue, false, currentProcess);
+            }
+        }
+    }
 }
 
 int *create_shared_rem_time()
@@ -307,19 +370,28 @@ void cleanUp()
         kill(currentProcess->pid, SIGKILL);
         free(currentProcess);
     }
-    while (!isEmpty(&ready))
+    while (!isEmpty(&cpu1_queue))
     {
-        PCB *pcb = dequeueFront(&ready);
+        PCB *pcb = dequeueFront(&cpu1_queue);
         if (pcb->pid > 0)
         {
             kill(pcb->pid, SIGKILL);
         }
         free(pcb);
     }
-    int shm_id;
-    get_shared_rem_time(&shm_id);
-    shmctl(shm_id, IPC_RMID, (struct shmid_ds *)0);
-    semctl(semid, 0, IPC_RMID);
+    if (twocpu_active)
+    {
+        while (!isEmpty(&cpu2_queue))
+        {
+            PCB *pcb = dequeueFront(&cpu2_queue);
+            if (pcb->pid > 0)
+            {
+                kill(pcb->pid, SIGKILL);
+            }
+            free(pcb);
+        }
+    }
+    
 }
 
 
@@ -328,14 +400,12 @@ int create_semaphore(int *semid)
     *semid = semget(SEMKEY, 1, 0666 | IPC_CREAT);
     if (*semid == -1)
     {
-        perror("Error in create sem");
         return -1;
     }
     union Semun semun;
     semun.val = 0;
     if (semctl(*semid, 0, SETVAL, semun) == -1)
     {
-        perror("Error in create_semaphore()");
         return -1;
     }
     return 0;
@@ -407,9 +477,9 @@ void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
     block->pid = -1;
     if (byPriority)
     {
-        enqueueByPriority(&ready, block, process.priority);
+        enqueueByPriority(&cpu1_queue, block, process.priority);
     }else{
-        enqueue(&ready, block);
+        enqueue(&cpu1_queue, block);
     }
 }
 
@@ -438,15 +508,25 @@ void dequeuePCB(Queue *queue, bool overhead, PCB* currentProcess)
             printf("[scheduler.c]: Process %d resumed at time %d with remaining time %d\n", currentProcess->id, getClk(), currentProcess->remainingTime);
         }
 
-        dequeue(&ready);
+        dequeue(&cpu1_queue);
         currentProcess->state = RUNNING;
     }
 }
 
-
+// TODO Change logic to work with both two CPU and others.
 void processFinished()
 {
-    printf("[scheduler.c]: Received SIGUSR1, process %d finished at time %d\n", currentProcess ? currentProcess->id : -1, getClk());
+    int status;
+    int finished_pid = wait(NULL);
+    if (finished_pid == -1)
+    {
+        perror("[scheduler.c]: wait failed in processFinished");
+        cleanUp();
+        exit(1);
+    }
+    // TODO Match finished_pid to the corresponding PCB in the pcb array, and update that PCB's state and remaining time accordingly.
+    
+    printf("[scheduler.c]: Received SIGCHLD, process %d finished at time %d\n", currentProcess ? currentProcess->id : -1, getClk());
     int finishTime = getClk();
     if (!currentProcess)
         return;
@@ -456,19 +536,18 @@ void processFinished()
     float WTA = (float)TA / currentProcess->runTime;
     currentProcess->state = FINISHED;
     logProcess(currentProcess, FINISHED, TA, WTA);
-    int status;
     // Reap the finished child process to prevent zombies
-    waitpid(currentProcess->pid, &status, 0);
+    
     printf("[scheduler.c]: Process %d finished at time %d\n", currentProcess->id, finishTime);
     free(currentProcess);
     currentProcess = NULL;
     if (rr_active)
     {
         rr_quantum_remaining = 0;
-        rr_switch_overhead = 1;
+        rr_switch_overhead = SWITCH_OVERHEAD;
         return;
     }
-    dequeuePCB(&ready, true, currentProcess);
+    dequeuePCB(&cpu1_queue, true, currentProcess);
 }
 
 const char *stateToString(int state)
