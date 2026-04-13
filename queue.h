@@ -1,11 +1,25 @@
 #ifndef QUEUE_H
 #define QUEUE_H
 
+
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 typedef short bool;
+
+typedef struct PCB
+{
+    int id;
+    int pid;
+    int arrival;
+    int runTime;
+    int startTime;
+    int remainingTime;
+    int waitTime;
+    int priority;
+    int state;
+} PCB;
 
 typedef struct QueueNode
 {
@@ -23,7 +37,7 @@ typedef struct
     size_t size;
 } Queue;
 
-static QueueNode *createNode(struct PCB *value, int priority)
+static QueueNode *createNode(PCB *value, int priority)
 {
     QueueNode *node = (QueueNode *)malloc(sizeof(QueueNode));
     if (node == NULL)
@@ -67,7 +81,7 @@ static QueueNode *findNodeByPID(Queue *q, int pid)
     QueueNode *current = q->front;
     while (current != NULL)
     {
-        if (current->item != NULL && current->item->pid == pid)
+        if (current->item != NULL && (current->item)->pid == pid)
         {
             return current;
         }
@@ -78,7 +92,7 @@ static QueueNode *findNodeByPID(Queue *q, int pid)
 }
 
 
-void enqueue(Queue *q, struct PCB *value)
+void enqueue(Queue *q, PCB *value)
 {
     QueueNode *node = createNode(value, 0);
     if (node == NULL)
@@ -100,7 +114,7 @@ void enqueue(Queue *q, struct PCB *value)
     q->size++;
 }
 
-void enqueueByPriority(Queue *q, struct PCB *value, int priority)
+void enqueueByPriority(Queue *q, PCB *value, int priority)
 {
     QueueNode *node = createNode(value, priority);
     if (node == NULL)
@@ -150,7 +164,7 @@ void enqueueByPriority(Queue *q, struct PCB *value, int priority)
 }
 
 
-struct PCB *dequeue(Queue *q)
+PCB *dequeue(Queue *q)
 {
     if (isEmpty(q))
     {
@@ -158,7 +172,7 @@ struct PCB *dequeue(Queue *q)
     }
 
     QueueNode *oldFront = q->front;
-    struct PCB *value = oldFront->item;
+    PCB *value = oldFront->item;
 
     q->front = oldFront->next;
     if (q->front != NULL)
@@ -175,7 +189,7 @@ struct PCB *dequeue(Queue *q)
     return value;
 }
 
-struct PCB *dequeueBack(Queue *q)
+PCB *dequeueBack(Queue *q)
 {
     if (isEmpty(q))
     {
@@ -183,7 +197,7 @@ struct PCB *dequeueBack(Queue *q)
     }
 
     QueueNode *oldRear = q->rear;
-    struct PCB *value = oldRear->item;
+    PCB *value = oldRear->item;
 
     q->rear = oldRear->prev;
     if (q->rear != NULL)
@@ -204,12 +218,12 @@ struct PCB *dequeueBack(Queue *q)
 
 // Function to get the element at the front of the queue
 // (Peek operation)
-struct PCB *peek(Queue *q)
+PCB *peek(Queue *q)
 {
     return q->front != NULL ? q->front->item : NULL;
 }
 
-struct PCB *peekBack(Queue *q)
+PCB *peekBack(Queue *q)
 {
     if (isEmpty(q))
     {
@@ -218,7 +232,7 @@ struct PCB *peekBack(Queue *q)
     return q->rear->item;
 }
 
-struct PCB *searchByPID(Queue *q, int pid)
+PCB *searchByPID(Queue *q, int pid)
 {
     QueueNode *node = findNodeByPID(q, pid);
     return node != NULL ? node->item : NULL;
@@ -250,7 +264,7 @@ bool deleteByPID(Queue *q, int pid)
         q->rear = node->prev;
     }
 
-    struct PCB *value = node->item;
+    PCB *value = node->item;
     free(node);
     q->size--;
     free(value);
