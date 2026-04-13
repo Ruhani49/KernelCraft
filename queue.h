@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+typedef short bool;
+
 typedef struct QueueNode
 {
     struct PCB *item;
@@ -50,39 +52,31 @@ int isEmpty(Queue *q)
     return (q->size == 0);
 }
 
-// Function to check if the queue is full
-int isFull(Queue *q)
-{
-    (void)q;
-    return 0;
-}
-
 size_t queueSize(Queue *q)
 {
     return q->size;
 }
 
-void enqueueFront(Queue *q, struct PCB *value)
+static QueueNode *findNodeByPID(Queue *q, int pid)
 {
-    QueueNode *node = createNode(value, 0);
-    if (node == NULL)
+    if (q == NULL)
     {
-        return;
+        return NULL;
     }
 
-    if (isEmpty(q))
+    QueueNode *current = q->front;
+    while (current != NULL)
     {
-        q->front = node;
-        q->rear = node;
-        q->size = 1;
-        return;
+        if (current->item != NULL && current->item->pid == pid)
+        {
+            return current;
+        }
+        current = current->next;
     }
 
-    node->next = q->front;
-    q->front->prev = node;
-    q->front = node;
-    q->size++;
+    return NULL;
 }
+
 
 void enqueue(Queue *q, struct PCB *value)
 {
@@ -156,7 +150,7 @@ void enqueueByPriority(Queue *q, struct PCB *value, int priority)
 }
 
 
-struct PCB *dequeueFront(Queue *q)
+struct PCB *dequeue(Queue *q)
 {
     if (isEmpty(q))
     {
@@ -206,27 +200,13 @@ struct PCB *dequeueBack(Queue *q)
     return value;
 }
 
-// Function to remove an element from the queue (Dequeue
-// operation)
-void dequeue(Queue *q)
-{
-    (void)dequeueFront(q);
-}
+
 
 // Function to get the element at the front of the queue
 // (Peek operation)
 struct PCB *peek(Queue *q)
 {
     return q->front != NULL ? q->front->item : NULL;
-}
-
-struct PCB *peekFront(Queue *q)
-{
-    if (isEmpty(q))
-    {
-        return NULL;
-    }
-    return q->front->item;
 }
 
 struct PCB *peekBack(Queue *q)
@@ -238,25 +218,46 @@ struct PCB *peekBack(Queue *q)
     return q->rear->item;
 }
 
-// Function to print the current queue
-void printQueue(Queue *q)
+struct PCB *searchByPID(Queue *q, int pid)
 {
-    if (isEmpty(q))
+    QueueNode *node = findNodeByPID(q, pid);
+    return node != NULL ? node->item : NULL;
+}
+
+bool deleteByPID(Queue *q, int pid)
+{
+    QueueNode *node = findNodeByPID(q, pid);
+    if (node == NULL)
     {
-        return;
+        return 0;
     }
 
-    QueueNode *current = q->front;
-    while (current != NULL)
+    if (node->prev != NULL)
     {
-        if (current->item != NULL)
-        {
-            printf("%p ", (void *)current->item);
-        }
-        current = current->next;
+        node->prev->next = node->next;
     }
-    printf("\n");
+    else
+    {
+        q->front = node->next;
+    }
+
+    if (node->next != NULL)
+    {
+        node->next->prev = node->prev;
+    }
+    else
+    {
+        q->rear = node->prev;
+    }
+
+    struct PCB *value = node->item;
+    free(node);
+    q->size--;
+    free(value);
+    return 1;
 }
+
+
 
 #endif
 

@@ -265,7 +265,7 @@ void RR(int quantum)
             }
         }else if (!currentProcess && !isEmpty(&cpu1_queue))
         {
-            PCB *next = dequeueFront(&cpu1_queue);
+            PCB *next = dequeue(&cpu1_queue);
             currentProcess = next;
             rr_quantum_remaining = quantum;
             sync_pcb_wait(currentProcess);
@@ -370,27 +370,18 @@ void cleanUp()
         kill(currentProcess->pid, SIGKILL);
         free(currentProcess);
     }
+    // TODO Clean up the pcb table instead
     while (!isEmpty(&cpu1_queue))
     {
-        PCB *pcb = dequeueFront(&cpu1_queue);
+        PCB *pcb = dequeue(&cpu1_queue);
         if (pcb->pid > 0)
         {
             kill(pcb->pid, SIGKILL);
         }
         free(pcb);
     }
-    if (twocpu_active)
-    {
-        while (!isEmpty(&cpu2_queue))
-        {
-            PCB *pcb = dequeueFront(&cpu2_queue);
-            if (pcb->pid > 0)
-            {
-                kill(pcb->pid, SIGKILL);
-            }
-            free(pcb);
-        }
-    }
+    
+    
     
 }
 
