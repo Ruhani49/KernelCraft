@@ -6,7 +6,7 @@ static Queue cpu1_queue;
 static Queue cpu2_queue;
 static PCB *currentProcess = NULL;
 static int msgq_id;
-static int semid;
+
 
 // TODO Add a pcb array to store processes.
 
@@ -80,12 +80,6 @@ void FCFS()
 {
     initClk();
     initializeQueue(&cpu1_queue);
-    if(create_semaphore(&semid) == -1)
-    {
-        perror("Error in create_semaphore");
-        cleanUp();
-        exit(1);
-    }
     signal(SIGINT, interruptHandler);
     struct schedMsgbuff message;
     struct msqid_ds buf;
@@ -118,12 +112,6 @@ void HPF()
 {
     initClk();
     initializeQueue(&cpu1_queue);
-    if(create_semaphore(&semid) == -1)
-    {
-        perror("Error in create_semaphore");
-        cleanUp();
-        exit(1);
-    }
     signal(SIGINT, interruptHandler);
     struct schedMsgbuff message;
     struct msqid_ds buf;
@@ -187,12 +175,6 @@ void RR(int quantum)
     int last_clock_update = 1;
     initClk();
     initializeQueue(&cpu1_queue);
-    if(create_semaphore(&semid) == -1)
-    {
-        perror("Error in create_semaphore");
-        cleanUp();
-        exit(1);
-    }
     signal(SIGINT, interruptHandler);
 
     struct schedMsgbuff message;
@@ -309,12 +291,6 @@ void TwoCPU()
     initClk();
     initializeQueue(&cpu1_queue);
     initializeQueue(&cpu2_queue);
-    if(create_semaphore(&semid) == -1)
-    {
-        perror("Error in create_semaphore");
-        cleanUp();
-        exit(1);
-    }
     signal(SIGINT, interruptHandler);
     struct schedMsgbuff message;
     struct msqid_ds buf;
@@ -380,8 +356,6 @@ void cleanUp()
         }
         free(pcb);
     }
-    
-    
     
 }
 
@@ -556,6 +530,19 @@ const char *stateToString(int state)
     default:
         return "unknown";
     }
+}
+
+int create_process_queue(int key)
+{
+    int msgid = msgget(key, 0666 | IPC_CREAT);
+    if (msgid == -1)
+    {
+        perror("msgget failed");
+        // TODO Clean up any other resources if needed
+        destroyClk(true);
+        exit(1);
+    }
+    return msgid;
 }
 
 void logProcess(const PCB *pcb, int logState, int TA, float WTA)
