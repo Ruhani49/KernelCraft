@@ -5,18 +5,7 @@
 
 typedef short bool;
 
-typedef struct PCB
-{
-    int id;
-    int pid;
-    int arrival;
-    int runTime;
-    int startTime;
-    int remainingTime;
-    int waitTime;
-    int priority;
-    int state;
-} PCB;
+typedef struct PCB PCB;
 
 typedef struct QueueNode
 {

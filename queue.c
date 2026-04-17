@@ -1,5 +1,20 @@
 #include "queue.h"
 
+
+typedef struct PCB
+{
+    int id;
+    int pid;
+    int arrival;
+    int runTime;
+    int startTime;
+    int remainingTime;
+    int waitTime;
+    int priority;
+    int state;
+} PCB;
+
+
 static QueueNode *createNode(PCB *value, int priority)
 {
     QueueNode *node = (QueueNode *)malloc(sizeof(QueueNode));

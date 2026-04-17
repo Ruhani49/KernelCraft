@@ -4,18 +4,7 @@
 #include <stdlib.h>
 #include <stdbool.h>
 
-typedef struct PCB
-{
-    int id;
-    int pid;
-    int arrival;
-    int runTime;
-    int startTime;
-    int remainingTime;
-    int waitTime;
-    int priority;
-    int state;
-} PCB;
+typedef struct PCB PCB;
 
 
 /**

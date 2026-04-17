@@ -1,5 +1,20 @@
 #include "hash_table.h"
 
+
+typedef struct PCB
+{
+    int id;
+    int pid;
+    int arrival;
+    int runTime;
+    int startTime;
+    int remainingTime;
+    int waitTime;
+    int priority;
+    int state;
+} PCB;
+
+
 int hash_table_hash(int pid, int table_size) {
     return pid % table_size;
 }

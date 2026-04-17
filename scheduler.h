@@ -2,6 +2,7 @@
 #define SCHED_H
 #include "headers.h"
 #include "queue.h"
+#include "hash_table.h"
 #define LOG_FILE "scheduler.log"
 
 // process state
@@ -25,6 +26,7 @@ extern bool generator_done;
 extern Queue cpu_queue;
 extern PCB *currentProcess;
 extern int msgq_id;
+extern HashTable pcb_table;
 
 
 // Round robin: signal handler and RR() share this state
@@ -34,13 +36,23 @@ extern int rr_switch_overhead;
 
 // TwoCPU: signal handler and TwoCPU() share this state
 
-
-
+typedef struct PCB
+{
+    int id;
+    int pid;
+    int arrival;
+    int runTime;
+    int startTime;
+    int remainingTime;
+    int waitTime;
+    int priority;
+    int state;
+} PCB;
 
 
 /// @brief Dequeues a process from the ready queue and starts/resumes it, depending on whether it has been started before. If `overhead` is true, also accounts for context switch overhead time.
 /// @param overhead Specifies whether to account for context switch overhead time when starting/resuming the process.
-void dequeuePCB(Queue *queue, bool overhead, PCB* currentProcess);
+void dequeuePCB(Queue *queue, bool overhead, PCB** currentProcess);
 
 /// @brief Creates a process control block and adds it to the ready queue.
 /// @param message The message containing the process information.

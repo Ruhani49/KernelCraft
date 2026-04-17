@@ -1,15 +1,15 @@
 #include "scheduler.h"
 
-bool rr_active = true;
+bool rr_active = false;
 int rr_quantum_remaining = 0;
 int rr_switch_overhead = 0;
 
 
 void RR(int quantum)
 {
-    
+    rr_active = true;
     int logged_end_of_generator = false;
-    int last_clock_update = 1;
+    int last_clock_tick = 1;
     initClk();
     initializeQueue(&cpu_queue);
     signal(SIGINT, interruptHandler);
@@ -40,18 +40,18 @@ void RR(int quantum)
         // context switch overhead between processes
         if (rr_switch_overhead > 0)
         {
-            if (getClk() - last_clock_update >= 1)
+            if (getClk() - last_clock_tick >= 1)
             {
                 printf("[scheduler.c]: Context switch overhead at time %d\n", getClk());
-                last_clock_update = getClk();
+                last_clock_tick = getClk();
                 rr_switch_overhead--;
             }
             continue;
         }
 
-        if (currentProcess && getClk() - last_clock_update >= 1)
+        if (currentProcess && getClk() - last_clock_tick >= 1)
         {
-            last_clock_update = getClk();
+            last_clock_tick = getClk();
             printf("[scheduler.c]: Decrementing time quantum for process %d at time %d\n", currentProcess->id, getClk());
             rr_quantum_remaining--;
             if (currentProcess->remainingTime > 0)
@@ -112,9 +112,9 @@ void RR(int quantum)
             }
             currentProcess->state = RUNNING;
         }
-        else if (getClk() - last_clock_update >= 1)
+        else if (getClk() - last_clock_tick >= 1)
         {
-            last_clock_update = getClk();
+            last_clock_tick = getClk();
         }
         
     }

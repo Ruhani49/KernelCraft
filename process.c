@@ -19,8 +19,8 @@ void cont()
 int main(int agrc, char * argv[])
 {
     initClk();
-    signal(SIGCONT, cont);
     signal(SIGINT, preempt);
+    signal(SIGCONT, cont);
     remainingtime = atoi(argv[1]);
     proc_start = getClk();
     while (remainingtime > 0)
