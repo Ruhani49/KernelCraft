@@ -163,31 +163,6 @@ PCB *dequeue(Queue *q)
     return value;
 }
 
-PCB *dequeueBack(Queue *q)
-{
-    if (isEmpty(q))
-    {
-        return NULL;
-    }
-
-    QueueNode *oldRear = q->rear;
-    PCB *value = oldRear->item;
-
-    q->rear = oldRear->prev;
-    if (q->rear != NULL)
-    {
-        q->rear->next = NULL;
-    }
-    else
-    {
-        q->front = NULL;
-    }
-
-    free(oldRear);
-    q->size--;
-    return value;
-}
-
 PCB *peek(Queue *q)
 {
     return q->front != NULL ? q->front->item : NULL;

@@ -6,7 +6,7 @@ bool generator_done = false;
 Queue cpu_queue;
 PCB *currentProcess = NULL;
 int msgq_id = -1;
-
+int remainingTime = 0;
 
 HashTable pcb_table;
 
@@ -67,7 +67,6 @@ int main(int argc, char *argv[])
     {
         printf("invalid input\n");
     }
-    
     destroyClk(true);
 }
 
@@ -96,7 +95,7 @@ void FCFS(){
             enqueuePCB(&cpu_queue, message, 0);
             if (!currentProcess)
             {
-                dequeuePCB(&cpu_queue, false, &currentProcess);
+                dequeuePCB(&cpu_queue, &currentProcess);
             }
         }
     }
@@ -144,7 +143,7 @@ void cleanUp()
         kill(currentProcess->pid, SIGKILL);
         free(currentProcess);
     }
-    // TODO Clean up the pcb table instead
+    hash_table_destroy(&pcb_table);
     while (!isEmpty(&cpu_queue))
     {
         PCB *pcb = dequeue(&cpu_queue);
@@ -176,13 +175,16 @@ int create_semaphore(int *semid)
 
 void interruptHandler()
 {
+    printf("[scheduler.c]: Received SIGINT, cleaning up and terminating scheduler...\n");
     cleanUp();
     exit(0);
 }
 
 void wait_next_clock_tick()
 {
-    int t = getClk();
+    static int t;
+    t = getClk();
+    
     while (getClk() == t)
         ;
 }
@@ -204,7 +206,7 @@ void executeProcess(PCB *block)
     {
         perror("fork");
         free(block);
-        return;
+        exit(1);
     }
 
     if (pid == 0)
@@ -218,7 +220,7 @@ void executeProcess(PCB *block)
     block->pid = pid;
 }
 
-void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
+PCB* enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
 {
     struct process process = message.mprocess;
     PCB *block = (PCB *)malloc(sizeof(PCB));
@@ -226,7 +228,7 @@ void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
     if (!block)
     {
         perror("malloc PCB");
-        return;
+        return NULL;
     }
 
     block->startTime = -1;
@@ -244,22 +246,21 @@ void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
     }else{
         enqueue(queue, block);
     }
+    return block;
 }
 
-void dequeuePCB(Queue *queue, bool overhead, PCB** currentProcess)
+void dequeuePCB(Queue *queue, PCB** currentProcess)
 {
     *currentProcess = peek(queue);
     if (*currentProcess)
     {
-        if (overhead)
-        {
-            wait_next_clock_tick();
-        }
         if ((*currentProcess)->startTime == -1)
         {
             (*currentProcess)->startTime = getClk();
             sync_pcb_wait(*currentProcess);
             executeProcess(*currentProcess);
+            printf("[scheduler.c]: Rehashing PCB with ID %d\n", (*currentProcess)->id);
+            hash_table_rehash(&pcb_table, (*currentProcess)->id, (*currentProcess)->pid);
             logProcess(*currentProcess, STARTED, 0, 0);
             printf("[scheduler.c]: Process %d started at time %d\n", (*currentProcess)->id, getClk());
         }
@@ -270,32 +271,42 @@ void dequeuePCB(Queue *queue, bool overhead, PCB** currentProcess)
             logProcess(*currentProcess, RESUMED, 0, 0);
             printf("[scheduler.c]: Process %d resumed at time %d with remaining time %d\n", (*currentProcess)->id, getClk(), (*currentProcess)->remainingTime);
         }
+        remainingTime = (*currentProcess)->remainingTime;
 
         dequeue(queue);
         (*currentProcess)->state = RUNNING;
     }
 }
 
-// TODO Change logic to work with both two CPU and others.
 void processFinished()
 {
-    // TODO Match finished_pid to the corresponding PCB in the pcb array, and update that PCB's state and remaining time accordingly.
     
-    if (!currentProcess)
+    int status;
+    int finished_pid = wait(NULL);
+    if (finished_pid == -1)
+    {
+        perror("[scheduler.c]: wait failed in processFinished");
+        cleanUp();
+        exit(1);
+    }
+    PCB *finishedProcess = hash_table_search(&pcb_table, finished_pid);
+    if(finishedProcess == NULL)
+    {
+        printf("[scheduler.c]: Warning: finished process with pid %d not found in PCB table\n", finished_pid);
         return;
-    printf("[scheduler.c]: Received SIGCHLD, process %d finished at time %d\n", currentProcess ? currentProcess->id : -1, getClk());
+    }
+    printf("[scheduler.c]: Received SIGCHLD, process %d finished at time %d\n", finishedProcess ? finishedProcess->id : -1, getClk());
     int finishTime = getClk();
-    currentProcess->remainingTime = 0;
-    sync_pcb_wait(currentProcess);
-    int TA = finishTime - currentProcess->arrival;
-    float WTA = (float)TA / currentProcess->runTime;
-    currentProcess->state = FINISHED;
-    logProcess(currentProcess, FINISHED, TA, WTA);
-    // Reap the finished child process to prevent zombies
-    waitpid(currentProcess->pid, NULL, 1);
-    printf("[scheduler.c]: Process %d finished at time %d\n", currentProcess->id, finishTime);
+    finishedProcess->remainingTime = 0;
+    sync_pcb_wait(finishedProcess);
+    int TA = finishTime - finishedProcess->arrival;
+    float WTA = (float)TA / finishedProcess->runTime;
+    finishedProcess->state = FINISHED;
+    logProcess(finishedProcess, FINISHED, TA, WTA);
+    printf("[scheduler.c]: Process %d finished at time %d\n", finishedProcess->id, finishTime);
+    hash_table_delete(&pcb_table, finishedProcess->pid);
     free(currentProcess);
-    currentProcess = NULL;
+    
     if (rr_active)
     {
         rr_quantum_remaining = 0;

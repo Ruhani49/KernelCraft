@@ -5,7 +5,7 @@ int proc_start;
 
 void preempt()
 {
-    printf("[process.c]: Received SIGINT, preempted at time: %d with remaining time: %d\n", getClk(), remainingtime);
+    printf("[process.c]: Received SIGUSR1, preempted at time: %d with remaining time: %d\n", getClk(), remainingtime);
     pause();
 }
 
@@ -19,7 +19,7 @@ void cont()
 int main(int agrc, char * argv[])
 {
     initClk();
-    signal(SIGINT, preempt);
+    signal(SIGUSR1, preempt);
     signal(SIGCONT, cont);
     remainingtime = atoi(argv[1]);
     proc_start = getClk();

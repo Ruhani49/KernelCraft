@@ -4,7 +4,7 @@
 #include "queue.h"
 #include "hash_table.h"
 #define LOG_FILE "scheduler.log"
-
+#define HASH_TABLE_SIZE 10
 // process state
 #define WAITING 0
 #define RUNNING 1
@@ -27,6 +27,7 @@ extern Queue cpu_queue;
 extern PCB *currentProcess;
 extern int msgq_id;
 extern HashTable pcb_table;
+extern int remainingTime;
 
 
 // Round robin: signal handler and RR() share this state
@@ -52,12 +53,13 @@ typedef struct PCB
 
 /// @brief Dequeues a process from the ready queue and starts/resumes it, depending on whether it has been started before. If `overhead` is true, also accounts for context switch overhead time.
 /// @param overhead Specifies whether to account for context switch overhead time when starting/resuming the process.
-void dequeuePCB(Queue *queue, bool overhead, PCB** currentProcess);
+void dequeuePCB(Queue *queue, PCB** currentProcess);
 
 /// @brief Creates a process control block and adds it to the ready queue.
 /// @param message The message containing the process information.
 /// @param byPriority Flag indicating whether to enqueue by priority (for HPF) or just enqueue at the back. (for RR and FCFS)
-void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority);
+/// @return A pointer to the created PCB, or NULL if memory allocation failed.
+PCB* enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority);
 
 
 /// @brief Executes the process represented by `block`, starting it if it hasn't been started before or resuming it if it has been preempted.

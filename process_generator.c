@@ -67,7 +67,6 @@ void cleanUp(int terminateAll)
     {
         printf("[process_generator.c]: Only terminating generator...\n");
     }
-
     destroyClk(terminateAll);
 }
 

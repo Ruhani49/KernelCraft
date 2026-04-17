@@ -12,6 +12,7 @@ void RR(int quantum)
     int last_clock_tick = 1;
     initClk();
     initializeQueue(&cpu_queue);
+    initialize_hash_table(&pcb_table, HASH_TABLE_SIZE);
     signal(SIGINT, interruptHandler);
 
     struct schedMsgbuff message;
@@ -23,7 +24,8 @@ void RR(int quantum)
         while (msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(&cpu_queue, message, 0);
+            PCB* block = enqueuePCB(&cpu_queue, message, 0); 
+            hash_table_insert(&pcb_table, block);
         }
 
         if (generator_done && isEmpty(&cpu_queue) && !currentProcess && rr_switch_overhead == 0)
@@ -63,6 +65,8 @@ void RR(int quantum)
             if (currentProcess->remainingTime <= 0)
             {
                 // Continue to let process signal its completion and be reaped in processFinished handler
+                currentProcess = NULL;
+                rr_switch_overhead = SWITCH_OVERHEAD;
                 continue;
             }
             if (rr_quantum_remaining <= 0)
@@ -70,7 +74,7 @@ void RR(int quantum)
                 if (!isEmpty(&cpu_queue))
                 {
                     printf("[scheduler.c]: Time quantum expired for process %d at time %d\n", currentProcess->id, getClk());
-                    kill(currentProcess->pid, SIGINT);
+                    kill(currentProcess->pid, SIGUSR1);
                     sync_pcb_wait(currentProcess);
                     logProcess(currentProcess, STOPPED, 0, 0);
                     enqueue(&cpu_queue, currentProcess);
@@ -88,13 +92,15 @@ void RR(int quantum)
             currentProcess = next;
             rr_quantum_remaining = quantum;
             sync_pcb_wait(currentProcess);
-            
             if (currentProcess->startTime == -1)
             {
                 currentProcess->startTime = getClk();
                 executeProcess(currentProcess);
+                
                 if (currentProcess->pid > 0)
                 {
+                    printf("[scheduler.c]: Process %d started at time %d with PID %d\n", currentProcess->id, getClk(), currentProcess->pid);
+                    hash_table_rehash(&pcb_table, currentProcess->id, currentProcess->pid);
                     logProcess(currentProcess, STARTED, 0, 0);
                 }
                 else
@@ -118,6 +124,4 @@ void RR(int quantum)
         }
         
     }
-    cleanUp();
-    rr_active = false;
 }

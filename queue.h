@@ -73,13 +73,6 @@ void enqueueByPriority(Queue *q, PCB *value, int priority);
  */
 PCB *dequeue(Queue *q);
 
-/**
- * @brief Removes and returns the rear element of the queue.
- *
- * @param q Pointer to the queue.
- * @return The removed PCB pointer, or NULL if the queue is empty.
- */
-PCB *dequeueBack(Queue *q);
 
 /**
  * @brief Returns the front element without removing it.
