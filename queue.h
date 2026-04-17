@@ -1,9 +1,6 @@
 #ifndef QUEUE_H
 #define QUEUE_H
 
-
-#include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
 
 typedef short bool;
@@ -37,239 +34,97 @@ typedef struct
     size_t size;
 } Queue;
 
-static QueueNode *createNode(PCB *value, int priority)
-{
-    QueueNode *node = (QueueNode *)malloc(sizeof(QueueNode));
-    if (node == NULL)
-    {
-        return NULL;
-    }
+/**
+ * @brief Initializes a queue to the empty state.
+ *
+ * @param q Pointer to the queue to initialize.
+ */
+void initializeQueue(Queue *q);
 
-    node->item = value;
-    node->priority = priority;
-    node->prev = NULL;
-    node->next = NULL;
-    return node;
-}
+/**
+ * @brief Checks whether a queue contains no elements.
+ *
+ * @param q Pointer to the queue.
+ * @return Non-zero if the queue is empty, otherwise zero.
+ */
+int isEmpty(Queue *q);
 
-// Function to initialize the queue
-void initializeQueue(Queue *q)
-{
-    q->front = NULL;
-    q->rear = NULL;
-    q->size = 0;
-}
+/**
+ * @brief Returns the number of elements currently stored in the queue.
+ *
+ * @param q Pointer to the queue.
+ * @return Current queue size.
+ */
+size_t queueSize(Queue *q);
 
-// Function to check if the queue is empty
-int isEmpty(Queue *q)
-{
-    return (q->size == 0);
-}
+/**
+ * @brief Inserts an element at the rear of the queue.
+ *
+ * @param q Pointer to the queue.
+ * @param value PCB pointer to enqueue.
+ */
+void enqueue(Queue *q, PCB *value);
 
-size_t queueSize(Queue *q)
-{
-    return q->size;
-}
+/**
+ * @brief Inserts an element ordered by priority.
+ *
+ * Lower numeric values indicate higher priority.
+ *
+ * @param q Pointer to the queue.
+ * @param value PCB pointer to enqueue.
+ * @param priority Priority value associated with the node.
+ */
+void enqueueByPriority(Queue *q, PCB *value, int priority);
 
-static QueueNode *findNodeByPID(Queue *q, int pid)
-{
-    if (q == NULL)
-    {
-        return NULL;
-    }
+/**
+ * @brief Removes and returns the front element of the queue.
+ *
+ * @param q Pointer to the queue.
+ * @return The removed PCB pointer, or NULL if the queue is empty.
+ */
+PCB *dequeue(Queue *q);
 
-    QueueNode *current = q->front;
-    while (current != NULL)
-    {
-        if (current->item != NULL && (current->item)->pid == pid)
-        {
-            return current;
-        }
-        current = current->next;
-    }
+/**
+ * @brief Removes and returns the rear element of the queue.
+ *
+ * @param q Pointer to the queue.
+ * @return The removed PCB pointer, or NULL if the queue is empty.
+ */
+PCB *dequeueBack(Queue *q);
 
-    return NULL;
-}
+/**
+ * @brief Returns the front element without removing it.
+ *
+ * @param q Pointer to the queue.
+ * @return Front PCB pointer, or NULL when the queue is empty.
+ */
+PCB *peek(Queue *q);
 
+/**
+ * @brief Returns the rear element without removing it.
+ *
+ * @param q Pointer to the queue.
+ * @return Rear PCB pointer, or NULL when the queue is empty.
+ */
+PCB *peekBack(Queue *q);
 
-void enqueue(Queue *q, PCB *value)
-{
-    QueueNode *node = createNode(value, 0);
-    if (node == NULL)
-    {
-        return;
-    }
+/**
+ * @brief Searches for a PCB by its OS process id.
+ *
+ * @param q Pointer to the queue.
+ * @param pid Process id to search for.
+ * @return Matching PCB pointer, or NULL if not found.
+ */
+PCB *searchByPID(Queue *q, int pid);
 
-    if (isEmpty(q))
-    {
-        q->front = node;
-        q->rear = node;
-        q->size = 1;
-        return;
-    }
-
-    node->prev = q->rear;
-    q->rear->next = node;
-    q->rear = node;
-    q->size++;
-}
-
-void enqueueByPriority(Queue *q, PCB *value, int priority)
-{
-    QueueNode *node = createNode(value, priority);
-    if (node == NULL)
-    {
-        return;
-    }
-
-    if (isEmpty(q))
-    {
-        q->front = node;
-        q->rear = node;
-        q->size = 1;
-        return;
-    }
-
-    QueueNode *current = q->front;
-
-    /* Smaller numeric priority means higher importance (e.g., 0 > 1 > 2). */
-    while (current != NULL && current->priority <= priority)
-    {
-        current = current->next;
-    }
-
-    if (current == q->front)
-    {
-        node->next = q->front;
-        q->front->prev = node;
-        q->front = node;
-        q->size++;
-        return;
-    }
-
-    if (current == NULL)
-    {
-        node->prev = q->rear;
-        q->rear->next = node;
-        q->rear = node;
-        q->size++;
-        return;
-    }
-
-    node->prev = current->prev;
-    node->next = current;
-    current->prev->next = node;
-    current->prev = node;
-    q->size++;
-}
-
-
-PCB *dequeue(Queue *q)
-{
-    if (isEmpty(q))
-    {
-        return NULL;
-    }
-
-    QueueNode *oldFront = q->front;
-    PCB *value = oldFront->item;
-
-    q->front = oldFront->next;
-    if (q->front != NULL)
-    {
-        q->front->prev = NULL;
-    }
-    else
-    {
-        q->rear = NULL;
-    }
-
-    free(oldFront);
-    q->size--;
-    return value;
-}
-
-PCB *dequeueBack(Queue *q)
-{
-    if (isEmpty(q))
-    {
-        return NULL;
-    }
-
-    QueueNode *oldRear = q->rear;
-    PCB *value = oldRear->item;
-
-    q->rear = oldRear->prev;
-    if (q->rear != NULL)
-    {
-        q->rear->next = NULL;
-    }
-    else
-    {
-        q->front = NULL;
-    }
-
-    free(oldRear);
-    q->size--;
-    return value;
-}
-
-
-
-// Function to get the element at the front of the queue
-// (Peek operation)
-PCB *peek(Queue *q)
-{
-    return q->front != NULL ? q->front->item : NULL;
-}
-
-PCB *peekBack(Queue *q)
-{
-    if (isEmpty(q))
-    {
-        return NULL;
-    }
-    return q->rear->item;
-}
-
-PCB *searchByPID(Queue *q, int pid)
-{
-    QueueNode *node = findNodeByPID(q, pid);
-    return node != NULL ? node->item : NULL;
-}
-
-bool deleteByPID(Queue *q, int pid)
-{
-    QueueNode *node = findNodeByPID(q, pid);
-    if (node == NULL)
-    {
-        return 0;
-    }
-
-    if (node->prev != NULL)
-    {
-        node->prev->next = node->next;
-    }
-    else
-    {
-        q->front = node->next;
-    }
-
-    if (node->next != NULL)
-    {
-        node->next->prev = node->prev;
-    }
-    else
-    {
-        q->rear = node->prev;
-    }
-
-    PCB *value = node->item;
-    free(node);
-    q->size--;
-    free(value);
-    return 1;
-}
+/**
+ * @brief Deletes a queue element by pid and frees its PCB.
+ *
+ * @param q Pointer to the queue.
+ * @param pid Process id to delete.
+ * @return 1 when an element is removed, otherwise 0.
+ */
+bool deleteByPID(Queue *q, int pid);
 
 
 

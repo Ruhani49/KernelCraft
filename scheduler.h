@@ -18,6 +18,24 @@
 #define SWITCH_OVERHEAD 1
 #define STEAL_OVERHEAD 3
 
+// Global variables for the scheduler
+
+// Scheuler variables
+extern bool generator_done;
+extern Queue cpu_queue;
+extern PCB *currentProcess;
+extern int msgq_id;
+
+
+// Round robin: signal handler and RR() share this state
+extern bool rr_active;
+extern int rr_quantum_remaining;
+extern int rr_switch_overhead;
+
+// TwoCPU: signal handler and TwoCPU() share this state
+
+
+
 
 
 /// @brief Dequeues a process from the ready queue and starts/resumes it, depending on whether it has been started before. If `overhead` is true, also accounts for context switch overhead time.
@@ -81,9 +99,6 @@ void cleanUp();
 /// @return Status of the semaphore creation. (0 for success, -1 for failure)
 int create_semaphore(int *semid);
 
-/// @brief Creates a shared memory segment to store the remaining time of the currently running process, allowing the scheduler to preempt it and update the remaining time as needed.
-/// @return The ID of the created shared memory segment.
-int *create_shared_rem_time();
 
 /// @brief Creates a message queue to be used for the two-cpu main scheduler, dispatch processes to the two CPUs.
 /// @param key The key to use for creating the message queue.

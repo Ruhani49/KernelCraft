@@ -1,3 +1,6 @@
+#ifndef HEADERS_H
+#define HEADERS_H
+
 #include <stdio.h> //if you don't use scanf/printf change this include
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -22,30 +25,16 @@ typedef short bool;
 
 ///==============================
 // don't mess with this variable//
-int *shmaddr; //
+extern int *shmaddr; //
 //===============================
 
-int getClk()
-{
-    return *shmaddr;
-}
+int getClk();
 
 /*
  * All process call this function at the beginning to establish communication between them and the clock module.
  * Again, remember that the clock is only emulation!
  */
-void initClk()
-{
-    int shmid = shmget(SHKEY, 4, 0444);
-    while ((int)shmid == -1)
-    {
-        // Make sure that the clock exists
-        printf("Wait! The clock not initialized yet!\n");
-        sleep(1);
-        shmid = shmget(SHKEY, 4, 0444);
-    }
-    shmaddr = (int *)shmat(shmid, (void *)0, 0);
-}
+void initClk();
 
 /*
  * All process call this function at the end to release the communication
@@ -55,14 +44,7 @@ void initClk()
  *                      It terminates the whole system and releases resources.
  */
 
-void destroyClk(bool terminateAll)
-{
-    shmdt(shmaddr);
-    if (terminateAll)
-    {
-        killpg(getpgrp(), SIGINT);
-    }
-}
+void destroyClk(bool terminateAll);
 
 /// @brief Struct to hold the process information read from the input file
 struct process
@@ -83,30 +65,9 @@ struct schedMsgbuff
 /// @brief Gets the ID of the existing message queue for the scheduler to receive process information upon process arrival
 /// @param msgid Pointer to store the ID of the existing message queue
 /// @return Status of the message queue retrieval (0 for success, -1 for failure)
-int get_scheduler_queue(int *msgid)
-{
-    *msgid = msgget(MQKEY, 0444);
-    if (*msgid == -1)
-    {
-        perror("msgget failed");
-        return -1;
-    }
-    return 0;
-}
+int get_scheduler_queue(int *msgid);
 
-/// @brief Gets the ID of the existing shared memory segment for the remaining time of the currently running process, allowing the process to read its remaining time and update it as needed
-/// @param shmid Pointer to store the ID of the existing shared memory segment
-/// @return Status of the shared memory retrieval (0 for success, -1 for failure)
-int get_shared_rem_time(int *shmid)
-{
-    *shmid = shmget(SHRTKEY, 4, 0444);
-    if ((int)*shmid == -1)
-    {
-        perror("shmget failed");
-        return -1;
-    }
-    return 0;
-}
+
 
 union Semun
 {
@@ -116,53 +77,18 @@ union Semun
 /// @brief Gets the ID of the existing semaphore for synchronizing access to the remaining time shared memory segment, allowing the scheduler and processes to coordinate access to it
 /// @param semid Pointer to store the ID of the existing semaphore
 /// @return Status of the semaphore retrieval (0 for success, -1 for failure)
-int get_semaphore(int *semid)
-{
-    *semid = semget(SEMKEY, 1, 0444);
-    if (*semid == -1)
-    {
-        perror("Error in get_semaphore()");
-        return -1;
-    }
-    return 0;
-}
+int get_semaphore(int *semid);
 
 /// @brief Decrements the specified semaphore by 1, blocking if the semaphore value is 0 or less
 /// @param semid semaphore set ID
 /// @param sem_num semaphore number in the set
 /// @return Status of the semaphore operation (0 for success, -1 for failure)
-int down(int semid, int sem_num)
-{
-    struct sembuf op;
-
-    op.sem_num = sem_num;
-    op.sem_op = -1;
-    op.sem_flg = !IPC_NOWAIT;
-
-    if (semop(semid, &op, 1) == -1)
-    {
-        perror("Error in down()");
-        return -1;
-    }
-    return 0;
-}
+int down(int semid, int sem_num);
 
 /// @brief Increments the specified semaphore by 1
 /// @param semid semaphore set ID
 /// @param sem_num semaphore number in the set
 /// @return Status of the semaphore operation (0 for success, -1 for failure)
-int up(int semid, int sem_num)
-{
-    struct sembuf op;
+int up(int semid, int sem_num);
 
-    op.sem_num = sem_num;
-    op.sem_op = 1;
-    op.sem_flg = !IPC_NOWAIT;
-
-    if (semop(semid, &op, 1) == -1)
-    {
-        perror("Error in up()");
-        return -1;
-    }
-    return 0;
-}
+#endif
