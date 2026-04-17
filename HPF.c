@@ -26,19 +26,15 @@ void HPF()
             logged_end_of_generator = true;
         }
 
-        if (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
+        while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
-            do
-            {
-                printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-                PCB* block = enqueuePCB(&cpu_queue, message, 1);
-                hash_table_insert(&pcb_table, block);
-            } while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1);
-            
+            printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
+            PCB* block = enqueuePCB(&cpu_queue, message, 1);
+            hash_table_insert(&pcb_table, block);
         }
         
         if (!currentProcess)
-        {   
+        {
             dequeuePCB(&cpu_queue, &currentProcess);
             most_recent_start_time = getClk();
             last_clock_tick = getClk();
@@ -55,12 +51,12 @@ void HPF()
             if (remainingTime <= 0)
             {
                 currentProcess = NULL;
+                printf("[scheduler.c]: PPPPPProcess finished at time %d\n", getClk());
                 wait_next_clock_tick();
-                
                 continue;
             }
+
             PCB *next = peek(&cpu_queue);
-            int currentPriority = currentProcess->priority;
             if (next && next->priority < currentPriority)
             {
                 // Preempt the current process and log the preemption event
