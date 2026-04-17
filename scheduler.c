@@ -240,9 +240,9 @@ void enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
     block->pid = -1;
     if (byPriority)
     {
-        enqueueByPriority(&cpu_queue, block, process.priority);
+        enqueueByPriority(queue, block, process.priority);
     }else{
-        enqueue(&cpu_queue, block);
+        enqueue(queue, block);
     }
 }
 
@@ -271,7 +271,7 @@ void dequeuePCB(Queue *queue, bool overhead, PCB** currentProcess)
             printf("[scheduler.c]: Process %d resumed at time %d with remaining time %d\n", (*currentProcess)->id, getClk(), (*currentProcess)->remainingTime);
         }
 
-        dequeue(&cpu_queue);
+        dequeue(queue);
         (*currentProcess)->state = RUNNING;
     }
 }

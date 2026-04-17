@@ -29,32 +29,30 @@ void HPF()
         }
         if (!currentProcess)
         {
-            
+
             dequeuePCB(&cpu_queue, false, &currentProcess);
             most_recent_start_time = getClk();
         }
-        else
+
+        PCB *next = peek(&cpu_queue);
+        if (currentProcess && next && next->priority < currentProcess->priority)
         {
-            PCB *next = peek(&cpu_queue);
-            if (next && next->priority < currentProcess->priority)
+            if (currentProcess->remainingTime - (getClk() - most_recent_start_time) <= 0)
             {
-                if (currentProcess->remainingTime - (getClk() - most_recent_start_time) <= 0)
-                {
-                    continue;
-                }
-                
-                // Preempt the current process and log the preemption event
-                printf("[scheduler.c]: Higher priority process %d arrived at time %d, preempting current process %d\n", next->id, getClk(), currentProcess->id);
-                kill(currentProcess->pid, SIGINT);
-                currentProcess->state = WAITING;
-                currentProcess->remainingTime -= (getClk() - most_recent_start_time);
-                logProcess(currentProcess, STOPPED, 0, 0);
-                // Re-enqueue the preempted process with its original priority
-                enqueueByPriority(&cpu_queue, currentProcess, currentProcess->priority);
-                currentProcess = NULL;
-                // Dequeue the next process to run
-                wait_next_clock_tick();
+                continue;
             }
+
+            // Preempt the current process and log the preemption event
+            printf("[scheduler.c]: Higher priority process %d arrived at time %d, preempting current process %d\n", next->id, getClk(), currentProcess->id);
+            kill(currentProcess->pid, SIGINT);
+            currentProcess->state = WAITING;
+            currentProcess->remainingTime -= (getClk() - most_recent_start_time);
+            logProcess(currentProcess, STOPPED, 0, 0);
+            // Re-enqueue the preempted process with its original priority
+            enqueueByPriority(&cpu_queue, currentProcess, currentProcess->priority);
+            currentProcess = NULL;
+            // Dequeue the next process to run
+            wait_next_clock_tick();
         }
     }
     cleanUp();
