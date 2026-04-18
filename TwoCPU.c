@@ -123,9 +123,10 @@ void child_processFinished(int signum)
 void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stats *stats)
 {
     local_cpu_id = cpu_id;
+    char local_perf_file[32];
     initPerfMetrics(&child_metrics); 
     snprintf(local_log_file, sizeof(local_log_file), "scheduler_%d.log", cpu_id);
-
+    snprintf(local_perf_file, sizeof(local_perf_file), "scheduler_%d.perf", cpu_id);
     // Create new log file header
     FILE *log = fopen(local_log_file, "w");
     if (log)
@@ -148,6 +149,7 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
         if (generator_done && hash_table_get_count(&pcb_table) == 0 && queueSize(&cpu_queue) == 0 && !currentProcess)
         {
             printf("[CPU %d]: No more processes, exiting...\n", cpu_id);
+            generatePerfFile(local_perf_file, &child_metrics, getClk());
             break;
         }
         else if (generator_done && !logged_end)
