@@ -18,6 +18,8 @@ void HPF()
         if (generator_done && isEmpty(&cpu_queue) && pcb_table.count == 0 && !currentProcess)
         {
             printf("[scheduler.c]: All processes finished, exiting...\n");
+            generatePerfFile("scheduler.perf", &global_metrics, getClk());
+            freePerfMetrics(&global_metrics);
             break;
         }
         else if (generator_done && !logged_end_of_generator)
