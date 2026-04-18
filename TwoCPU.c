@@ -32,10 +32,20 @@ static int local_cpu_id = -1;
 static char local_log_file[32];
 static int child_switch_overhead = 0;
 static int child_steal_overhead = 0;
+static volatile sig_atomic_t twocpu_batch_ready = 0;
+static volatile sig_atomic_t twocpu_batch_tick = -1;
 
 void cleanUpTwoCPU();
 void endInputTwoCPU();
 void cleanUpChild();
+void generatorBatchReady(int signum);
+
+void generatorBatchReady(int signum)
+{
+    (void)signum;
+    twocpu_batch_ready = 1;
+    twocpu_batch_tick = getClk();
+}
 
 // Custom logger to support scheduler_1.log and scheduler_2.log
 void logProcessTwoCPU(const PCB *pcb, int logState, int TA, float WTA, int cpu_id)
@@ -297,6 +307,7 @@ void TwoCPU(int N, int M)
         exit(1);
     }
     signal(SIGUSR2, endInputTwoCPU);
+    signal(SIGUSR1, generatorBatchReady);
     signal(SIGINT, cleanUpTwoCPU);
     signal(SIGCHLD, SIG_IGN); // Parent doesn't need to handle child signals
 
@@ -305,7 +316,6 @@ void TwoCPU(int N, int M)
     int logged_end = false;
     int local_counts[2] = {0, 0};
     int pending_enqueue_acks = 0;
-    int last_clock_tick = 0;
     // Parent Loop: Distribute and Steal
     while (1)
     {
@@ -324,7 +334,6 @@ void TwoCPU(int N, int M)
             logged_end = true;
         }
 
-        last_clock_tick = getClk();
         // 2. Receive from Generator and Assign to child
         while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
@@ -351,11 +360,12 @@ void TwoCPU(int N, int M)
         }
 
         // 3. Stealing Mechanism (Every N cycles)
-        if (getClk() > 0 && getClk() - last_steal_check >= N)
+        if (twocpu_batch_ready && twocpu_batch_tick == getClk() && getClk() > 0 && getClk() - last_steal_check >= N)
         {
             // Do not steal until children explicitly acknowledge enqueue completion.
             printf("[Parent]: Checking steal conditions at time %d\n", getClk());
-            if (pending_enqueue_acks > 0 || last_clock_tick != getClk())
+            printf("[Parent]: Pending enqueue acknowledgements: %d\n", pending_enqueue_acks);
+            if (pending_enqueue_acks > 0)
             {
                 printf("[Parent]: Waiting for pending enqueue acknowledgements before stealing at time %d\n", getClk());
                 continue;
@@ -414,6 +424,9 @@ void TwoCPU(int N, int M)
                     local_times[poorer_idx] += stolen_msg.data.mprocess.run_time;
                 }
             }
+
+            twocpu_batch_ready = 0;
+            twocpu_batch_tick = -1;
         }
     }
 

@@ -189,27 +189,32 @@ int create_scheduler_queue()
 
 void dispatch_processes(struct process *processes, int process_count, int scheduler_queue_id)
 {
-    int current_time = 0;
     int dispatched_count = 0;
     int i = 0;
+    int last_signaled_time = -1;
     while (dispatched_count < process_count)
     {
-        current_time = getClk();
-        if (processes[i].arrival_time <= current_time)
+        int current_time = getClk();
+        if (current_time != last_signaled_time)
         {
-            struct schedMsgbuff message;
-            message.mtype = 1;
-            message.mprocess = processes[i];
-            if (msgsnd(scheduler_queue_id, &message, sizeof(message) - sizeof(long), 0) == -1)
+            while (i < process_count && processes[i].arrival_time <= current_time)
             {
-                perror("msgsnd failed");
-                cleanUp(1);
-                exit(1);
-            }
+                struct schedMsgbuff message;
+                message.mtype = 1;
+                message.mprocess = processes[i];
+                if (msgsnd(scheduler_queue_id, &message, sizeof(message) - sizeof(long), 0) == -1)
+                {
+                    perror("msgsnd failed");
+                    cleanUp(1);
+                    exit(1);
+                }
 
-            printf("[process_generator.c]: Dispatched process %d at time %d\n", processes[i].id, current_time);
-            dispatched_count++;
-            i++;
+                printf("[process_generator.c]: Dispatched process %d at time %d\n", processes[i].id, current_time);
+                dispatched_count++;
+                i++;
+            }
+            kill(scheduler_process_id, SIGUSR1);
+            last_signaled_time = current_time;
         }
     }
 }
