@@ -14,6 +14,7 @@
 #define RESUMED 1
 #define STOPPED 2
 #define FINISHED 3
+#define STOLEN 4
 
 
 #define SWITCH_OVERHEAD 1
@@ -35,7 +36,6 @@ extern bool rr_active;
 extern int rr_quantum_remaining;
 extern int rr_switch_overhead;
 
-// TwoCPU: signal handler and TwoCPU() share this state
 
 typedef struct PCB
 {
@@ -88,8 +88,6 @@ void processFinished();
 /// @brief Handler for the SIGUSR2 signal sent by the process generator to indicate that no more processes will be arriving. Sets a flag.
 void endInput();
 
-/// @brief Scheduling algorithm: First-Come-First-Serve.
-void FCFS();
 
 /// @brief Scheduling algorithm: Highest-Priority-First.
 void HPF();
@@ -99,7 +97,7 @@ void HPF();
 void RR(int quantum);
 
 /// @brief Scheduling algorithm: Two-CPU First-Come-First-Serve.
-void TwoCPU();
+void TwoCPU(int N, int M);
 
 
 /// @brief Interrupt handler for SIGINT to clean up resources and terminate the scheduler gracefully.

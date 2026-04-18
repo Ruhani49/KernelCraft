@@ -47,6 +47,14 @@ int isEmpty(Queue *q);
 size_t queueSize(Queue *q);
 
 /**
+ * @brief Computes the total waiting time of all PCBs in the queue.
+ *
+ * @param q Pointer to the queue.
+ * @return Sum of the waitTime values of all queued PCBs.
+ */
+int totalRemainingTime(Queue *q);
+
+/**
  * @brief Inserts an element at the rear of the queue.
  *
  * @param q Pointer to the queue.
@@ -72,6 +80,14 @@ void enqueueByPriority(Queue *q, PCB *value, int priority);
  * @return The removed PCB pointer, or NULL if the queue is empty.
  */
 PCB *dequeue(Queue *q);
+
+/**
+ * @brief Removes and returns the rear element of the queue.
+ *
+ * @param q Pointer to the queue.
+ * @return The removed PCB pointer, or NULL if the queue is empty.
+ */
+PCB *dequeueBack(Queue *q);
 
 
 /**

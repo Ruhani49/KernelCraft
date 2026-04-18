@@ -79,7 +79,7 @@ int hash_table_get_count(HashTable* table);
  * @param new_id The PCB PID value after it changed.
  * @return true if a matching node was found and rehashed, otherwise false.
  */
-bool hash_table_rehash(HashTable* table, int old_id, int new_id);
+// bool hash_table_rehash(HashTable* table, int old_id, int new_id);
 
 /**
  * @brief Destroys the hash table and frees all associated internal memory.

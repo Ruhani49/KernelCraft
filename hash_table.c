@@ -29,7 +29,7 @@ void initialize_hash_table(HashTable * table, int size) {
 void hash_table_insert(HashTable* table, PCB* pcb) {
     if (!table || !pcb) return;
 
-    int index = hash_table_hash(pcb->id, table->size);
+    int index = hash_table_hash(pcb->pid, table->size);
 
     HashNode* new_node = (HashNode*)malloc(sizeof(HashNode));
     if (!new_node) return;
@@ -88,46 +88,46 @@ int hash_table_get_count(HashTable* table) {
     return table->count;
 }
 
-bool hash_table_rehash(HashTable *table, int old_id, int new_id)
-{
-    if (!table || table->size <= 0)
-    {
-        printf("[hash_table.c]: Error: Invalid hash table for rehashing\n");
-        return false;
-    }
-    int old_index = hash_table_hash(old_id, table->size);
-    HashNode *current = table->buckets[old_index];
-    HashNode *prev = NULL;
+// bool hash_table_rehash(HashTable *table, int old_id, int new_id)
+// {
+//     if (!table || table->size <= 0)
+//     {
+//         printf("[hash_table.c]: Error: Invalid hash table for rehashing\n");
+//         return false;
+//     }
+//     int old_index = hash_table_hash(old_id, table->size);
+//     HashNode *current = table->buckets[old_index];
+//     HashNode *prev = NULL;
 
-    while (current != NULL)
-    {
-        if (current->pcb && current->pcb->id == old_id)
-        {
-            int new_index = hash_table_hash(new_id, table->size);
+//     while (current != NULL)
+//     {
+//         if (current->pcb && current->pcb->id == old_id)
+//         {
+//             int new_index = hash_table_hash(new_id, table->size);
 
-            if (prev == NULL)
-            {
-                table->buckets[old_index] = current->next;
-            }
-            else
-            {
-                prev->next = current->next;
-            }
+//             if (prev == NULL)
+//             {
+//                 table->buckets[old_index] = current->next;
+//             }
+//             else
+//             {
+//                 prev->next = current->next;
+//             }
 
-            current->next = table->buckets[new_index];
-            table->buckets[new_index] = current;
+//             current->next = table->buckets[new_index];
+//             table->buckets[new_index] = current;
 
-            printf("[hash_table.c]: Rehashed PCB with old ID %d to new ID %d\n", old_id, new_id);
-            return true;
-        }
+//             printf("[hash_table.c]: Rehashed PCB with old ID %d to new ID %d\n", old_id, new_id);
+//             return true;
+//         }
 
-        prev = current;
-        current = current->next;
-    }
+//         prev = current;
+//         current = current->next;
+//     }
 
-    printf("[hash_table.c]: Failed to rehash PCB with old ID %d to new ID %d\n", old_id, new_id);
-    return false;
-}
+//     printf("[hash_table.c]: Failed to rehash PCB with old ID %d to new ID %d\n", old_id, new_id);
+//     return false;
+// }
 
 void hash_table_destroy(HashTable* table) {
     if (!table) return;

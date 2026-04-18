@@ -55,8 +55,9 @@ int main(int argc, char *argv[])
         }
         else if (!strcmp(algorithm, "3"))
         {
-            FCFS();
-            // TwoCPU();
+            int N = atoi(argv[3]);
+            int M = atoi(argv[4]);
+            TwoCPU(N, M);
         }
         else
         {
@@ -68,70 +69,6 @@ int main(int argc, char *argv[])
         printf("invalid input\n");
     }
     destroyClk(true);
-}
-
-void FCFS(){
-    initClk();
-    initializeQueue(&cpu_queue);
-    signal(SIGINT, interruptHandler);
-    struct schedMsgbuff message;
-    struct msqid_ds buf;
-    while (1)
-    {
-        if (generator_done && isEmpty(&cpu_queue) && !currentProcess)
-        {
-            printf("All processes finished, exiting...\n");
-            break;
-        }
-        else if (generator_done)
-        {
-            printf("Generator done, waiting for remaining processes to finish...\n");
-            pause();
-            continue;
-        }
-        while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
-        {
-            printf("Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(&cpu_queue, message, 0);
-            if (!currentProcess)
-            {
-                dequeuePCB(&cpu_queue, &currentProcess);
-            }
-        }
-    }
-}
-
-void TwoCPU(){
-    
-    // initClk();
-    // initializeQueue(&cpu1_queue);
-    // initializeQueue(&cpu2_queue);
-    // signal(SIGINT, interruptHandler);
-    // struct schedMsgbuff message;
-    // struct msqid_ds buf;
-    // while (1)
-    // {
-    //     if (generator_done && isEmpty(&cpu1_queue) && isEmpty(&cpu2_queue) && !currentProcess)
-    //     {
-    //         printf("All processes finished, exiting...\n");
-    //         break;
-    //     }
-    //     else if (generator_done)
-    //     {
-    //         printf("Generator done, waiting for remaining processes to finish...\n");
-    //         pause();
-    //         continue;
-    //     }
-    //     while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, !IPC_NOWAIT | MSG_NOERROR) != -1)
-    //     {
-    //         printf("Received process %d at time %d\n", message.mprocess.id, getClk());
-    //         enqueuePCB(&cpu1_queue, message, 0);
-    //         if (!currentProcess)
-    //         {
-    //             dequeuePCB(&cpu1_queue, false, currentProcess);
-    //         }
-    //     }
-    // }
 }
 
 
@@ -259,8 +196,7 @@ void dequeuePCB(Queue *queue, PCB** currentProcess)
             (*currentProcess)->startTime = getClk();
             sync_pcb_wait(*currentProcess);
             executeProcess(*currentProcess);
-            printf("[scheduler.c]: Rehashing PCB with ID %d\n", (*currentProcess)->id);
-            hash_table_rehash(&pcb_table, (*currentProcess)->id, (*currentProcess)->pid);
+            hash_table_insert(&pcb_table, *currentProcess);
             logProcess(*currentProcess, STARTED, 0, 0);
             printf("[scheduler.c]: Process %d started at time %d\n", (*currentProcess)->id, getClk());
         }
@@ -280,7 +216,6 @@ void dequeuePCB(Queue *queue, PCB** currentProcess)
 
 void processFinished()
 {
-    
     int status;
     int finished_pid = wait(NULL);
     if (finished_pid == -1)
@@ -306,7 +241,7 @@ void processFinished()
     printf("[scheduler.c]: Process %d finished at time %d\n", finishedProcess->id, finishTime);
     hash_table_delete(&pcb_table, finishedProcess->pid);
     free(currentProcess);
-    
+
     if (rr_active)
     {
         rr_quantum_remaining = 0;

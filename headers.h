@@ -20,8 +20,11 @@ typedef short bool;
 #define false 0
 #define MQKEY 245
 #define SHKEY 300
-#define SHRTKEY 305
-#define SEMKEY 310
+#define MQ1KEY 305
+#define MQ2KEY 310
+#define MQ3KEY 315
+#define SH2KEY 320
+#define SEMKEY 325
 
 ///==============================
 // don't mess with this variable//

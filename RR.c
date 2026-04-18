@@ -24,8 +24,7 @@ void RR(int quantum)
         while (msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            PCB* block = enqueuePCB(&cpu_queue, message, 0); 
-            hash_table_insert(&pcb_table, block);
+            enqueuePCB(&cpu_queue, message, 0); 
         }
 
         if (generator_done && isEmpty(&cpu_queue) && !currentProcess && rr_switch_overhead == 0)
@@ -100,7 +99,7 @@ void RR(int quantum)
                 if (currentProcess->pid > 0)
                 {
                     printf("[scheduler.c]: Process %d started at time %d with PID %d\n", currentProcess->id, getClk(), currentProcess->pid);
-                    hash_table_rehash(&pcb_table, currentProcess->id, currentProcess->pid);
+                    hash_table_insert(&pcb_table, currentProcess);
                     logProcess(currentProcess, STARTED, 0, 0);
                 }
                 else

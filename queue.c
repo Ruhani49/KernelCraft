@@ -67,6 +67,28 @@ size_t queueSize(Queue *q)
     return q->size;
 }
 
+int totalRemainingTime(Queue *q)
+{
+    if (q == NULL)
+    {
+        return 0;
+    }
+
+    int total = 0;
+    QueueNode *current = q->front;
+
+    while (current != NULL)
+    {
+        if (current->item != NULL)
+        {
+            total += current->item->remainingTime;
+        }
+        current = current->next;
+    }
+
+    return total;
+}
+
 void enqueue(Queue *q, PCB *value)
 {
     QueueNode *node = createNode(value, 0);
@@ -159,6 +181,31 @@ PCB *dequeue(Queue *q)
     }
 
     free(oldFront);
+    q->size--;
+    return value;
+}
+
+PCB *dequeueBack(Queue *q)
+{
+    if (isEmpty(q))
+    {
+        return NULL;
+    }
+
+    QueueNode *oldRear = q->rear;
+    PCB *value = oldRear->item;
+
+    q->rear = oldRear->prev;
+    if (q->rear != NULL)
+    {
+        q->rear->next = NULL;
+    }
+    else
+    {
+        q->front = NULL;
+    }
+
+    free(oldRear);
     q->size--;
     return value;
 }

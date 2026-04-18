@@ -29,8 +29,8 @@ void HPF()
         while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            PCB* block = enqueuePCB(&cpu_queue, message, 1);
-            hash_table_insert(&pcb_table, block);
+            enqueuePCB(&cpu_queue, message, 1);
+            
         }
         
         if (!currentProcess)
@@ -51,7 +51,7 @@ void HPF()
             if (remainingTime <= 0)
             {
                 currentProcess = NULL;
-                printf("[scheduler.c]: PPPPPProcess finished at time %d\n", getClk());
+                printf("[scheduler.c]: Process finished at time %d\n", getClk());
                 wait_next_clock_tick();
                 continue;
             }
