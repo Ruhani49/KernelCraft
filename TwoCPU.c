@@ -32,8 +32,8 @@ static int local_cpu_id = -1;
 static char local_log_file[32];
 static int child_switch_overhead = 0;
 static int child_steal_overhead = 0;
-static volatile sig_atomic_t twocpu_batch_ready = 0;
-static volatile sig_atomic_t twocpu_batch_tick = -1;
+static int twocpu_batch_ready = 0;
+static int twocpu_batch_tick = -1;
 
 void cleanUpTwoCPU();
 void endInputTwoCPU();
@@ -139,6 +139,7 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
     struct cpu_msgbuf msg;
     int last_clock_tick = 0;
     bool logged_end = false;
+    bool paused = false;
 
     while (1)
     {
@@ -202,21 +203,16 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
             {
                 printf("[CPU %d]: Received steal overhead command at time %d\n", cpu_id, getClk());
                 child_steal_overhead += STEAL_OVERHEAD;
-                if (getClk() - last_clock_tick >= 1)
+                
+                if (remainingTime > 0 && currentProcess && !paused)
                 {
-                    last_clock_tick = getClk();
-                    if (currentProcess)
+                    if (getClk() - last_clock_tick >= 1)
                     {
-                        if (remainingTime > 0)
-                        {
-                            remainingTime--;
-                        }
-                        
+                        last_clock_tick = getClk();
+                        remainingTime--;
                     }
-                }
-                if (remainingTime > 0 && currentProcess)
-                {
                     kill(currentProcess->pid, SIGUSR1);
+                    paused = true;
                 }
             }
         }
@@ -257,6 +253,7 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
                     if (currentProcess)
                     {
                         kill(currentProcess->pid, SIGCONT);
+                        paused = false;
                     }
                 }
 
@@ -346,7 +343,7 @@ void TwoCPU(int N, int M)
 
         if (generator_done && stats->count[0] == 0 && stats->count[1] == 0 && pending_enqueue_acks == 0)
         {
-            printf("[Parent]: All processes finished and acknowledged, exiting...\n");
+            printf("[Parent]: All processes finished and acknowledged, waiting for children to finish...\n");
             waitpid(pid1, NULL, 0);
             waitpid(pid2, NULL, 0);
             break;
@@ -386,7 +383,6 @@ void TwoCPU(int N, int M)
         {
             // Do not steal until children explicitly acknowledge enqueue completion.
             printf("[Parent]: Checking steal conditions at time %d\n", getClk());
-            printf("[Parent]: Pending enqueue acknowledgements: %d\n", pending_enqueue_acks);
             if (pending_enqueue_acks > 0)
             {
                 printf("[Parent]: Waiting for pending enqueue acknowledgements before stealing at time %d\n", getClk());
@@ -398,7 +394,6 @@ void TwoCPU(int N, int M)
             local_times[0] = stats->total_time[0];
             local_times[1] = stats->total_time[1];
 
-            // if (getClk() - last_steal_check > N)
             last_steal_check = getClk();
             while (abs(local_times[0] - local_times[1]) > M)
             {
