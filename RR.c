@@ -30,6 +30,8 @@ void RR(int quantum)
         if (generator_done && isEmpty(&cpu_queue) && !currentProcess && rr_switch_overhead == 0)
         {
             printf("[scheduler.c]: All processes finished, exiting...\n");
+            generatePerfFile("scheduler.perf", &global_metrics, getClk());
+            freePerfMetrics(&global_metrics);
             break;
         }
         else if (generator_done && !logged_end_of_generator)

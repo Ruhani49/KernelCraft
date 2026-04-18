@@ -1,5 +1,6 @@
 #include "scheduler.h"
 #include "queue.h"
+#include <math.h> 
 
 
 bool generator_done = false;
@@ -9,7 +10,7 @@ int msgq_id = -1;
 int remainingTime = 0;
 
 HashTable pcb_table;
-
+PerfMetrics global_metrics;
 
 
 // TwoCPU: signal handler and TwoCPU() share this state
@@ -31,7 +32,7 @@ int main(int argc, char *argv[])
     }
     if (argc > 1)
     {
-
+           initPerfMetrics(&global_metrics);
         int status = get_scheduler_queue(&msgq_id);
         if (status == -1)
         {
@@ -238,6 +239,7 @@ void processFinished()
     int TA = finishTime - finishedProcess->arrival;
     float WTA = (float)TA / finishedProcess->runTime;
     finishedProcess->state = FINISHED;
+    addProcessMetrics(&global_metrics, finishedProcess->runTime, finishedProcess->waitTime, WTA);
     logProcess(finishedProcess, FINISHED, TA, WTA);
     printf("[scheduler.c]: Process %d finished at time %d\n", finishedProcess->id, finishTime);
     hash_table_delete(&pcb_table, finishedProcess->pid);
@@ -314,4 +316,76 @@ void logProcess(const PCB *pcb, int logState, int TA, float WTA)
 void endInput()
 {
     generator_done = true;
+}
+
+void initPerfMetrics(PerfMetrics *metrics) {
+    if (!metrics) return;
+    metrics->total_processes = 0;
+    metrics->total_useful_time = 0;
+    metrics->total_waiting_time = 0;
+    metrics->total_wta = 0.0f;
+    metrics->wtas_capacity = 100; // start with capacity for 100 processes
+    metrics->wtas = (float *)malloc(metrics->wtas_capacity * sizeof(float));
+}
+
+void addProcessMetrics(PerfMetrics *metrics, int runTime, int waitTime, float wta) {
+    if (!metrics) return;
+    
+    // Resize array if we have more processes than expected
+    if (metrics->total_processes >= metrics->wtas_capacity) {
+        metrics->wtas_capacity *= 2;
+        metrics->wtas = (float *)realloc(metrics->wtas, metrics->wtas_capacity * sizeof(float));
+    }
+    
+    metrics->wtas[metrics->total_processes] = wta;
+    metrics->total_processes++;
+    
+    metrics->total_useful_time += runTime;
+    metrics->total_waiting_time += waitTime;
+    metrics->total_wta += wta;
+}
+
+void generatePerfFile(const char *filename, const PerfMetrics *metrics, int total_elapsed_time) {
+    FILE *f = fopen(filename, "w");
+    if (!f) {
+        perror("Error opening .perf file");
+        return;
+    }
+
+    if (metrics->total_processes == 0 || total_elapsed_time <= 0) {
+        fprintf(f, "CPU utilization = 0.00%%\n");
+        fprintf(f, "Avg WTA = 0.00\n");
+        fprintf(f, "Avg Waiting = 0.00\n");
+        fprintf(f, "Std WTA = 0.00\n");
+        fclose(f);
+        return;
+    }
+
+    // Calculations based exactly on FAQ formulas
+    float cpu_utilization = ((float)metrics->total_useful_time / (float)total_elapsed_time) * 100.0f;
+    float avg_wta = metrics->total_wta / (float)metrics->total_processes;
+    float avg_waiting = (float)metrics->total_waiting_time / (float)metrics->total_processes;
+
+    // Variance & Standard Deviation calculation
+    float variance_sum = 0.0f;
+    for (int i = 0; i < metrics->total_processes; i++) {
+        float diff = metrics->wtas[i] - avg_wta;
+        variance_sum += (diff * diff);
+    }
+    float std_wta = sqrt(variance_sum / (float)metrics->total_processes);
+
+    // Write correctly formatted results
+    fprintf(f, "CPU utilization = %.2f%%\n", cpu_utilization);
+    fprintf(f, "Avg WTA = %.2f\n", avg_wta);
+    fprintf(f, "Avg Waiting = %.2f\n", avg_waiting);
+    fprintf(f, "Std WTA = %.2f\n", std_wta);
+
+    fclose(f);
+}
+
+void freePerfMetrics(PerfMetrics *metrics) {
+    if (metrics && metrics->wtas) {
+        free(metrics->wtas);
+        metrics->wtas = NULL;
+    }
 }

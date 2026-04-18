@@ -51,6 +51,18 @@ typedef struct PCB
 } PCB;
 
 
+typedef struct {
+    int total_processes;
+    int total_useful_time;
+    int total_waiting_time;
+    float total_wta;
+    float *wtas;            // Dynamic array to store WTAs for Std Dev calculation
+    int wtas_capacity;
+} PerfMetrics;
+
+// Global metrics for 1-CPU architectures (HPF, RR)
+extern PerfMetrics global_metrics;
+
 /// @brief Dequeues a process from the ready queue and starts/resumes it, depending on whether it has been started before. If `overhead` is true, also accounts for context switch overhead time.
 /// @param overhead Specifies whether to account for context switch overhead time when starting/resuming the process.
 void dequeuePCB(Queue *queue, PCB** currentProcess);
@@ -124,6 +136,27 @@ void sync_pcb_wait(PCB *pcb);
 
 /// @brief Utility function to wait until the next clock tick.
 void wait_next_clock_tick();
+
+
+/**
+ * @brief Initializes the performance metrics structure.
+ */
+void initPerfMetrics(PerfMetrics *metrics);
+
+/**
+ * @brief Adds a finished process's stats to the metrics tracker.
+ */
+void addProcessMetrics(PerfMetrics *metrics, int runTime, int waitTime, float wta);
+
+/**
+ * @brief Computes final metrics and writes them to the specified .perf file.
+ */
+void generatePerfFile(const char *filename, const PerfMetrics *metrics, int total_elapsed_time);
+
+/**
+ * @brief Frees the dynamically allocated arrays inside the metrics structure.
+ */
+void freePerfMetrics(PerfMetrics *metrics);
 
 
 #endif

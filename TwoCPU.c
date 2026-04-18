@@ -26,6 +26,7 @@ static int shmid;
 static struct shm_stats *stats;
 static pid_t pid1 = -1;
 static pid_t pid2 = -1;
+static PerfMetrics child_metrics;
 
 // Global variables for child processes to use in signal handlers
 static int local_cpu_id = -1;
@@ -106,7 +107,7 @@ void child_processFinished(int signum)
     int TA = finishTime - finishedProcess->arrival;
     float WTA = (float)TA / finishedProcess->runTime;
     finishedProcess->state = FINISHED;
-
+    addProcessMetrics(&child_metrics, finishedProcess->runTime, finishedProcess->waitTime, WTA);
     logProcessTwoCPU(finishedProcess, FINISHED, TA, WTA, local_cpu_id);
     printf("[CPU %d]: Received SIGCHLD from process %d at time %d\n", local_cpu_id, finishedProcess->id, finishTime);
 
@@ -122,6 +123,7 @@ void child_processFinished(int signum)
 void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stats *stats)
 {
     local_cpu_id = cpu_id;
+    initPerfMetrics(&child_metrics); 
     snprintf(local_log_file, sizeof(local_log_file), "scheduler_%d.log", cpu_id);
 
     // Create new log file header
