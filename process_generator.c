@@ -6,9 +6,9 @@ int main(int argc, char *argv[])
 
     // 1. Read the input files.
     char input_filename[256];
-    snprintf(input_filename, sizeof(input_filename), "%s", INPUT_FILE);
-    // printf("Enter the name of the input file: ");
-    // scanf("%s", input_filename);
+    // snprintf(input_filename, sizeof(input_filename), "%s", INPUT_FILE);
+    printf("Enter the name of the input file: ");
+    scanf("%s", input_filename);
     
     int process_count = get_process_count(input_filename);
     struct process processes[process_count];
