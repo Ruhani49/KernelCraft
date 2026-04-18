@@ -5,9 +5,13 @@ int main(int argc, char *argv[])
     signal(SIGINT, clearResources);
 
     // 1. Read the input files.
-    int process_count = get_process_count(INPUT_FILE);
+    char input_filename[256];
+    printf("Enter the name of the input file: ");
+    scanf("%s", input_filename);
+    
+    int process_count = get_process_count(input_filename);
     struct process processes[process_count];
-    read_file(INPUT_FILE, processes);
+    read_file(input_filename, processes);
 
     // 2. Ask the user for the chosen scheduling algorithm and its parameters, if there are any.
     struct scheduler_params params;
