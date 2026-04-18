@@ -21,6 +21,7 @@ int main(int argc, char *argv[])
 
     signal(SIGCHLD, processFinished);
     signal(SIGUSR2, endInput);
+    signal(SIGUSR1, SIG_IGN);
     
     FILE *log = fopen(LOG_FILE, "w");
     if (log)

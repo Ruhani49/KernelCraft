@@ -11,8 +11,8 @@ void preempt()
 
 void cont()
 {
-    printf("[process.c]: Received SIGCONT, resuming execution at time: %d with remaining time: %d\n", getClk(), remainingtime);
     proc_start = getClk();
+    printf("[process.c]: Received SIGCONT, resuming execution at time: %d with remaining time: %d\n", getClk(), remainingtime);
     return;
 }
 

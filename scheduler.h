@@ -81,7 +81,7 @@ const char *stateToString(int state);
 void logProcess(const PCB *pcb, int logState, int TA, float WTA);
 
 
-/// @brief Handler for the SIGUSR1 signal sent by the process itself upon termination. Logs the process's finish event and updates its state accordingly.
+/// @brief Handler for the SIGCHLD signal sent by the process itself upon termination. Logs the process's finish event and updates its state accordingly.
 void processFinished();
 
 

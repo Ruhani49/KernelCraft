@@ -98,7 +98,7 @@ void RR(int quantum)
                 
                 if (currentProcess->pid > 0)
                 {
-                    printf("[scheduler.c]: Process %d started at time %d with PID %d\n", currentProcess->id, getClk(), currentProcess->pid);
+                    printf("[scheduler.c]: Process %d started at time %d\n", currentProcess->id, getClk());
                     hash_table_insert(&pcb_table, currentProcess);
                     logProcess(currentProcess, STARTED, 0, 0);
                 }
