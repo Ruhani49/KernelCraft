@@ -15,7 +15,7 @@ struct cpu_msgbuf
 {
     long mtype;
     struct schedMsgbuff data;
-    int command; // 0 = PROCESS, 1 = STEAL_REQ, 2 = APPLY_OVERHEAD
+    int command; // 0 = PROCESS, 1 = STEAL_REQ, 2 = APPLY_OVERHEAD, 3 = STEAL_FAIL, 4 = ENQUEUE_ACK
 };
 
 // Global variables for parent scheduler cleanup
@@ -36,6 +36,7 @@ static int child_steal_overhead = 0;
 void cleanUpTwoCPU();
 void endInputTwoCPU();
 void cleanUpChild();
+
 // Custom logger to support scheduler_1.log and scheduler_2.log
 void logProcessTwoCPU(const PCB *pcb, int logState, int TA, float WTA, int cpu_id)
 {
@@ -125,7 +126,7 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
     signal(SIGINT, cleanUpChild);
 
     struct cpu_msgbuf msg;
-    int last_clock_tick = getClk();
+    int last_clock_tick = 0;
     bool logged_end = false;
 
     while (1)
@@ -143,17 +144,25 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
         }
 
         // 2. RECEIVE MESSAGES (Strictly IPC_NOWAIT)
-        // Note: Removed the !generator_done check so the child can still receive STEAL requests 
+        // Note: Removed the !generator_done check so the child can still receive STEAL requests
         // from the parent even after the generator finishes sending new processes.
         while (msgrcv(msgq_in, &msg, sizeof(msg) - sizeof(long), 0, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[CPU %d]: Received message with command %d at time %d\n", cpu_id, msg.command, getClk());
-            
+
             if (msg.command == 0)
             {
                 // New Process Received
                 printf("[CPU %d]: Received process %d at time %d\n", cpu_id, msg.data.mprocess.id, getClk());
                 PCB *block = enqueuePCB(&cpu_queue, msg.data, 0);
+
+                if (block)
+                    printf("[CPU %d]: Enqueued process %d at time %d\n", cpu_id, block->id, getClk());
+
+                struct cpu_msgbuf ack;
+                ack.mtype = 2;
+                ack.command = 4;
+                msgsnd(msgq_feedback, &ack, sizeof(ack) - sizeof(long), 0);
             }
             else if (msg.command == 1)
             {
@@ -174,40 +183,63 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
                     {
                         hash_table_delete(&pcb_table, stolen->pid);
                     }
+                    logProcessTwoCPU(stolen, STOLEN, 0, 0, cpu_id);
                     free(stolen);
                 }
                 else
                 {
                     // CRITICAL: Must send a failure reply (Command 3) to prevent parent deadlock!
                     printf("[CPU %d]: No process to steal at time %d\n", cpu_id, getClk());
-                    reply.command = 3; 
+                    reply.command = 3;
                 }
                 printf("[CPU %d]: Sending reply at time %d\n", cpu_id, getClk()); // Not even printing this.
                 msgsnd(msgq_feedback, &reply, sizeof(reply) - sizeof(long), 0);
-                
             }
             else if (msg.command == 2)
             {
                 // Apply Steal Overhead via state variable instead of blocking `wait_next_clock_tick`
-                child_steal_overhead = 3;
+                child_steal_overhead += 3;
             }
         }
-
         // 3. CONTINUOUS STATS UPDATE (Outside the msg loop)
         int current_rem = currentProcess ? currentProcess->remainingTime : 0;
         stats->count[cpu_id - 1] = queueSize(&cpu_queue);
         stats->total_time[cpu_id - 1] = totalRemainingTime(&cpu_queue) + current_rem;
-        
-        
-        // 4. EXECUTION & TIME TRACKING
+
+        // 4. DISPATCH WHEN IDLE AND NO OVERHEAD IS PENDING
+        if (!currentProcess && !isEmpty(&cpu_queue) && child_steal_overhead == 0 && child_switch_overhead == 0)
+        {
+            printf("[CPU %d]: Dequeuing next process at time %d\n", cpu_id, getClk());
+            currentProcess = dequeue(&cpu_queue);
+            sync_pcb_wait(currentProcess);
+            currentProcess->startTime = getClk();
+            executeProcess(currentProcess);
+            last_clock_tick = getClk();
+            printf("[CPU %d]: Process %d started at time %d\n", cpu_id, currentProcess->id, getClk());
+
+            if (currentProcess->pid > 0)
+            {
+                hash_table_insert(&pcb_table, currentProcess);
+                logProcessTwoCPU(currentProcess, STARTED, 0, 0, cpu_id);
+            }
+            currentProcess->state = RUNNING;
+        }
+
+        // 5. EXECUTION & TIME TRACKING
         if (getClk() - last_clock_tick >= 1)
         {
             last_clock_tick = getClk();
 
-            // Handle Steal Overhead without blocking the while-loop
+            // Handle steal/switch overhead without blocking the while-loop
             if (child_steal_overhead > 0)
             {
+                printf("[CPU %d]: In steal overhead, %d seconds remaining at time %d\n", cpu_id, child_steal_overhead, getClk());
                 child_steal_overhead--;
+                continue;
+            }
+            if (child_switch_overhead > 0)
+            {
+                child_switch_overhead--;
                 continue;
             }
 
@@ -217,21 +249,6 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
                 {
                     currentProcess->remainingTime--;
                 }
-            } 
-            else if (!isEmpty(&cpu_queue))
-            {
-                currentProcess = dequeue(&cpu_queue);
-                sync_pcb_wait(currentProcess);
-                currentProcess->startTime = getClk();
-                executeProcess(currentProcess);
-                printf("[CPU %d]: Process %d started at time %d\n", cpu_id, currentProcess->id, getClk());
-                
-                if (currentProcess->pid > 0)
-                {
-                    hash_table_insert(&pcb_table, currentProcess);
-                    logProcessTwoCPU(currentProcess, STARTED, 0, 0, cpu_id);
-                }
-                currentProcess->state = RUNNING;
             }
         }
     }
@@ -284,12 +301,22 @@ void TwoCPU(int N, int M)
     signal(SIGCHLD, SIG_IGN); // Parent doesn't need to handle child signals
 
     struct schedMsgbuff message;
-    int last_steal_check = getClk();
+    int last_steal_check = 0;
     int logged_end = false;
     int local_counts[2] = {0, 0};
+    int pending_enqueue_acks = 0;
+    int last_clock_tick = 0;
     // Parent Loop: Distribute and Steal
     while (1)
     {
+        // Drain enqueue acknowledgements from children.
+        struct cpu_msgbuf ack_msg;
+        while (msgrcv(msgq_feedback, &ack_msg, sizeof(ack_msg) - sizeof(long), 2, IPC_NOWAIT | MSG_NOERROR) != -1)
+        {
+            if (ack_msg.command == 4 && pending_enqueue_acks > 0)
+                pending_enqueue_acks--;
+        }
+
         // 1. Check end condition
         if (generator_done && !logged_end)
         {
@@ -297,13 +324,14 @@ void TwoCPU(int N, int M)
             logged_end = true;
         }
 
+        last_clock_tick = getClk();
         // 2. Receive from Generator and Assign to child
         while (!generator_done && msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             int target_cpu_idx = 0;
 
             // Assign to queue with least processes. Tie-breaker is CPU #1 (index 0)
-            
+
             if (local_counts[1] < local_counts[0])
             {
                 target_cpu_idx = 1;
@@ -319,12 +347,24 @@ void TwoCPU(int N, int M)
             printf("[Parent]: Sent process %d to CPU %d at time %d\n", message.mprocess.id, target_cpu_idx + 1, getClk());
             // Increment estimated count locally to prevent all simultaneous processes going to the same CPU
             local_counts[target_cpu_idx]++;
+            pending_enqueue_acks++;
         }
+
         // 3. Stealing Mechanism (Every N cycles)
         if (getClk() > 0 && getClk() - last_steal_check >= N)
         {
+            // Do not steal until children explicitly acknowledge enqueue completion.
+            printf("[Parent]: Checking steal conditions at time %d\n", getClk());
+            if (pending_enqueue_acks > 0 || last_clock_tick != getClk())
+            {
+                printf("[Parent]: Waiting for pending enqueue acknowledgements before stealing at time %d\n", getClk());
+                continue;
+            }
+            printf("[Parent]: Checking for steal opportunities at time %d\n", getClk());
             local_counts[0] = stats->count[0];
             local_counts[1] = stats->count[1];
+
+            // if (getClk() - last_steal_check > N)
             last_steal_check = getClk();
             int local_times[2] = {stats->total_time[0], stats->total_time[1]};
             while (abs(local_times[0] - local_times[1]) > M)
@@ -332,7 +372,7 @@ void TwoCPU(int N, int M)
                 printf("[Parent]: Time difference %d exceeds threshold %d at time %d, initiating steal...\n", abs(local_times[0] - local_times[1]), M, getClk());
                 int richer_idx = (local_times[0] > local_times[1]) ? 0 : 1;
                 int poorer_idx = 1 - richer_idx;
-                
+
                 if (stats->count[richer_idx] < 1)
                 {
                     printf("[Parent]: No processes to steal from CPU %d, aborting steal attempt at time %d\n", richer_idx + 1, getClk());
