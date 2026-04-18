@@ -32,7 +32,6 @@ extern int remainingTime;
 
 
 // Round robin: signal handler and RR() share this state
-extern bool rr_active;
 extern int rr_quantum_remaining;
 extern int rr_switch_overhead;
 
@@ -93,9 +92,9 @@ const char *stateToString(int state);
 void logProcess(const PCB *pcb, int logState, int TA, float WTA);
 
 
-/// @brief Handler for the SIGCHLD signal sent by the process itself upon termination. Logs the process's finish event and updates its state accordingly.
-void processFinished();
-
+/// @brief Logs the termination of a process, including its turn-around time and weighted turn-around time, and updates the global performance metrics.
+/// @param pcb 
+void logDeath(PCB *pcb);
 
 /// @brief Handler for the SIGUSR2 signal sent by the process generator to indicate that no more processes will be arriving. Sets a flag.
 void endInput();

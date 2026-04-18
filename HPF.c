@@ -1,7 +1,7 @@
 #include "scheduler.h"
 
 void processFinishedHPF();
-void logDeath(PCB *pcb);
+
 static int cycle_tick = -1;
 void generatorCycleDone()
 {
@@ -128,14 +128,3 @@ void processFinishedHPF()
     
 }
 
-void logDeath(PCB *pcb)
-{
-    int finishTime = getClk();
-    pcb->remainingTime = 0;
-    sync_pcb_wait(pcb);
-    int TA = finishTime - pcb->arrival;
-    float WTA = (float)TA / pcb->runTime;
-    pcb->state = FINISHED;
-    addProcessMetrics(&global_metrics, pcb->runTime, pcb->waitTime, WTA);
-    logProcess(pcb, FINISHED, TA, WTA);
-}

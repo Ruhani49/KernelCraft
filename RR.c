@@ -1,19 +1,19 @@
 #include "scheduler.h"
 
-bool rr_active = false;
 int rr_quantum_remaining = 0;
 int rr_switch_overhead = 0;
-
+static bool currentProcessDead = false;
+void processFinishedRR();
 
 void RR(int quantum)
 {
-    rr_active = true;
     int logged_end_of_generator = false;
     int last_clock_tick = 1;
     initClk();
     initializeQueue(&cpu_queue);
     initialize_hash_table(&pcb_table, HASH_TABLE_SIZE);
     signal(SIGINT, interruptHandler);
+    signal(SIGCHLD, processFinishedRR);
 
     struct schedMsgbuff message;
 
@@ -24,7 +24,7 @@ void RR(int quantum)
         while (msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received process %d at time %d\n", message.mprocess.id, getClk());
-            enqueuePCB(&cpu_queue, message, 0); 
+            enqueuePCB(&cpu_queue, message, 0);
         }
 
         if (generator_done && isEmpty(&cpu_queue) && !currentProcess && rr_switch_overhead == 0)
@@ -52,42 +52,57 @@ void RR(int quantum)
             continue;
         }
 
-        if (currentProcess && getClk() - last_clock_tick >= 1)
+        if (currentProcess)
         {
-            last_clock_tick = getClk();
-            printf("[scheduler.c]: Decrementing time quantum for process %d at time %d\n", currentProcess->id, getClk());
-            rr_quantum_remaining--;
-            if (currentProcess->remainingTime > 0)
+            if (getClk() - last_clock_tick >= 1)
             {
-                currentProcess->remainingTime--;
-                
+                last_clock_tick = getClk();
+                rr_quantum_remaining--;
+                printf("[scheduler.c]: Decrementing time quantum for process %d at time %d to be %d\n", currentProcess->id, getClk(), rr_quantum_remaining);
+                if (remainingTime > 0)
+                {
+                    remainingTime--;
+                }
             }
-            
-            if (currentProcess->remainingTime <= 0)
+
+            if (currentProcessDead)
             {
-                // Continue to let process signal its completion and be reaped in processFinished handler
+                logDeath(currentProcess);
+                hash_table_delete(&pcb_table, currentProcess->pid);
+                free(currentProcess);
+                currentProcessDead = false;
                 currentProcess = NULL;
+                rr_quantum_remaining = 0;
                 rr_switch_overhead = SWITCH_OVERHEAD;
                 continue;
             }
+            else if (remainingTime <= 0)
+            {
+                continue;
+            }
+
             if (rr_quantum_remaining <= 0)
             {
                 if (!isEmpty(&cpu_queue))
                 {
                     printf("[scheduler.c]: Time quantum expired for process %d at time %d\n", currentProcess->id, getClk());
                     kill(currentProcess->pid, SIGUSR1);
+                    currentProcess->remainingTime = remainingTime;
                     sync_pcb_wait(currentProcess);
                     logProcess(currentProcess, STOPPED, 0, 0);
                     enqueue(&cpu_queue, currentProcess);
                     currentProcess = NULL;
                     rr_switch_overhead = SWITCH_OVERHEAD;
                     rr_quantum_remaining = 0;
-                }else{
+                }
+                else
+                {
                     // No other process is waiting, just reset the quantum
                     rr_quantum_remaining = quantum;
                 }
             }
-        }else if (!currentProcess && !isEmpty(&cpu_queue))
+        }
+        else if (!currentProcess && !isEmpty(&cpu_queue))
         {
             PCB *next = dequeue(&cpu_queue);
             currentProcess = next;
@@ -97,7 +112,7 @@ void RR(int quantum)
             {
                 currentProcess->startTime = getClk();
                 executeProcess(currentProcess);
-                
+
                 if (currentProcess->pid > 0)
                 {
                     printf("[scheduler.c]: Process %d started at time %d\n", currentProcess->id, getClk());
@@ -117,12 +132,24 @@ void RR(int quantum)
                     perror("kill SIGCONT");
                 }
             }
+            remainingTime = currentProcess->remainingTime;
             currentProcess->state = RUNNING;
         }
         else if (getClk() - last_clock_tick >= 1)
         {
             last_clock_tick = getClk();
         }
-        
     }
+}
+
+void processFinishedRR()
+{
+    int status;
+    int finished_pid = waitpid(-1, &status, WNOHANG);
+    if (finished_pid <= 0)
+        return;
+    printf("[scheduler.c]: Received SIGCHLD, process with PID %d finished at time %d\n", finished_pid, getClk());
+
+    currentProcessDead = true;
+    return;
 }

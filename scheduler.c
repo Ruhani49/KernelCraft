@@ -22,7 +22,6 @@ static int twocpu_switch_overhead = 0;
 int main(int argc, char *argv[])
 {
 
-    signal(SIGCHLD, processFinished);
     signal(SIGUSR2, endInput);
     signal(SIGUSR1, SIG_IGN);
     
@@ -221,46 +220,6 @@ void dequeuePCB(Queue *queue, PCB** currentProcess)
     }
 }
 
-void processFinished()
-{
-    int status;
-    int finished_pid = wait(NULL);
-    if (finished_pid == -1)
-    {
-        perror("[scheduler.c]: wait failed in processFinished");
-        cleanUp();
-        exit(1);
-    }
-    
-    PCB *finishedProcess = hash_table_search(&pcb_table, finished_pid);
-    if(finishedProcess == NULL)
-    {
-        printf("[scheduler.c]: Warning: finished process with pid %d not found in PCB table\n", finished_pid);
-        return;
-    }
-    printf("[scheduler.c]: Received SIGCHLD, process %d finished at time %d\n", finishedProcess ? finishedProcess->id : -1, getClk());
-    int finishTime = getClk();
-    finishedProcess->remainingTime = 0;
-    sync_pcb_wait(finishedProcess);
-    int TA = finishTime - finishedProcess->arrival;
-    float WTA = (float)TA / finishedProcess->runTime;
-    finishedProcess->state = FINISHED;
-    addProcessMetrics(&global_metrics, finishedProcess->runTime, finishedProcess->waitTime, WTA);
-    logProcess(finishedProcess, FINISHED, TA, WTA);
-    printf("[scheduler.c]: Process %d finished at time %d\n", finishedProcess->id, finishTime);
-    hash_table_delete(&pcb_table, finishedProcess->pid);
-    free(currentProcess);
-
-    if (rr_active)
-    {
-        rr_quantum_remaining = 0;
-        rr_switch_overhead = SWITCH_OVERHEAD;
-        return;
-    }
-    
-    wait_next_clock_tick();
-}
-
 const char *stateToString(int state)
 {
     switch (state)
@@ -284,7 +243,6 @@ int create_process_queue(int key)
     if (msgid == -1)
     {
         perror("msgget failed");
-        // TODO Clean up any other resources if needed
         destroyClk(true);
         exit(1);
     }
@@ -322,6 +280,18 @@ void logProcess(const PCB *pcb, int logState, int TA, float WTA)
 void endInput()
 {
     generator_done = true;
+}
+
+void logDeath(PCB *pcb)
+{
+    int finishTime = getClk();
+    pcb->remainingTime = 0;
+    sync_pcb_wait(pcb);
+    int TA = finishTime - pcb->arrival;
+    float WTA = (float)TA / pcb->runTime;
+    pcb->state = FINISHED;
+    addProcessMetrics(&global_metrics, pcb->runTime, pcb->waitTime, WTA);
+    logProcess(pcb, FINISHED, TA, WTA);
 }
 
 void initPerfMetrics(PerfMetrics *metrics) {
