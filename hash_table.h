@@ -72,6 +72,7 @@ void hash_table_delete(HashTable* table, int pid);
  */
 int hash_table_get_count(HashTable* table);
 
+
 /**
  * @brief Rehashes a PCB from its ID to its PID.
  * @param table Pointer to the hash table.

@@ -26,13 +26,22 @@ void initialize_hash_table(HashTable * table, int size) {
     table->buckets = (HashNode**)calloc(size, sizeof(HashNode*));
 }
 
-void hash_table_insert(HashTable* table, PCB* pcb) {
-    if (!table || !pcb) return;
-
-    int index = hash_table_hash(pcb->pid, table->size);
-
-    HashNode* new_node = (HashNode*)malloc(sizeof(HashNode));
-    if (!new_node) return;
+void hash_table_insert(HashTable *table, PCB *pcb)
+{
+    if (!table || !pcb)
+        return;
+    int index;
+    if (pcb->pid < 0)
+    {
+        index = hash_table_hash(pcb->id, table->size);
+    }
+    else
+    {
+        index = hash_table_hash(pcb->pid, table->size);
+    }
+    HashNode *new_node = (HashNode *)malloc(sizeof(HashNode));
+    if (!new_node)
+        return;
 
     new_node->pcb = pcb;
 
@@ -48,6 +57,7 @@ PCB* hash_table_search(HashTable* table, int pid) {
     HashNode* current = table->buckets[index];
 
     while (current != NULL) {
+        printf("[hash_table.c]: Searching for PID %d, checking PCB with PID %d\n", pid, current->pcb->pid);
         if (current->pcb->pid == pid) {
             return current->pcb;
         }
@@ -87,6 +97,7 @@ int hash_table_get_count(HashTable* table) {
     if (!table) return 0;
     return table->count;
 }
+
 
 // bool hash_table_rehash(HashTable *table, int old_id, int new_id)
 // {

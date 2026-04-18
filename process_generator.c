@@ -6,8 +6,9 @@ int main(int argc, char *argv[])
 
     // 1. Read the input files.
     char input_filename[256];
-    printf("Enter the name of the input file: ");
-    scanf("%s", input_filename);
+    snprintf(input_filename, sizeof(input_filename), "%s", INPUT_FILE);
+    // printf("Enter the name of the input file: ");
+    // scanf("%s", input_filename);
     
     int process_count = get_process_count(input_filename);
     struct process processes[process_count];
@@ -91,6 +92,17 @@ int get_process_count(char *filename)
     return process_count;
 }
 
+static bool is_ignorable_line(const char *line)
+{
+    if (!line)
+        return true;
+
+    while (*line == ' ' || *line == '\t' || *line == '\r' || *line == '\n')
+        line++;
+
+    return (*line == '\0' || *line == '#');
+}
+
 void read_file(char *filename, struct process *processes)
 {
     FILE *f;
@@ -99,11 +111,13 @@ void read_file(char *filename, struct process *processes)
     int i = 0;
     while (fgets(line, sizeof(line), f) != NULL)
     {
-        if (line[0] == '#')
+        if (is_ignorable_line(line))
             continue;
 
-        sscanf(line, "%d %d %d %d", &processes[i].id, &processes[i].arrival_time, &processes[i].run_time, &processes[i].priority);
-        i++;
+        if (sscanf(line, "%d %d %d %d", &processes[i].id, &processes[i].arrival_time, &processes[i].run_time, &processes[i].priority) == 4)
+        {
+            i++;
+        }
     }
     fclose(f);
 }

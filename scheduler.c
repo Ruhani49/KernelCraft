@@ -9,8 +9,10 @@ PCB *currentProcess = NULL;
 int msgq_id = -1;
 int remainingTime = 0;
 
+
 HashTable pcb_table;
 PerfMetrics global_metrics;
+
 
 
 // TwoCPU: signal handler and TwoCPU() share this state
@@ -205,9 +207,12 @@ void dequeuePCB(Queue *queue, PCB** currentProcess)
         else
         {
             sync_pcb_wait(*currentProcess);
-            kill((*currentProcess)->pid, SIGCONT);
+            printf("[scheduler.c]: Process with ID %d PID %d resumed at time %d with remaining time %d\n", (*currentProcess)->id, (*currentProcess)->pid, getClk(), (*currentProcess)->remainingTime);
+            if(kill((*currentProcess)->pid, SIGCONT) == -1)
+            {
+                perror("kill SIGCONT in dequeuePCB");
+            }
             logProcess(*currentProcess, RESUMED, 0, 0);
-            printf("[scheduler.c]: Process %d resumed at time %d with remaining time %d\n", (*currentProcess)->id, getClk(), (*currentProcess)->remainingTime);
         }
         remainingTime = (*currentProcess)->remainingTime;
 
@@ -226,6 +231,7 @@ void processFinished()
         cleanUp();
         exit(1);
     }
+    
     PCB *finishedProcess = hash_table_search(&pcb_table, finished_pid);
     if(finishedProcess == NULL)
     {
