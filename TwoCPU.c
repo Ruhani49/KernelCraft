@@ -124,7 +124,7 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
 {
     local_cpu_id = cpu_id;
     char local_perf_file[32];
-    initPerfMetrics(&child_metrics); 
+    initPerfMetrics(&child_metrics);
     snprintf(local_log_file, sizeof(local_log_file), "scheduler_%d.log", cpu_id);
     snprintf(local_perf_file, sizeof(local_perf_file), "scheduler_%d.perf", cpu_id);
     // Create new log file header
@@ -207,7 +207,7 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
             {
                 printf("[CPU %d]: Received steal overhead command at time %d\n", cpu_id, getClk());
                 child_steal_overhead += STEAL_OVERHEAD;
-                
+
                 if (remainingTime > 0 && currentProcess && !paused)
                 {
                     if (getClk() - last_clock_tick >= 1)
@@ -333,7 +333,8 @@ void TwoCPU(int N, int M)
     int local_counts[2] = {0, 0};
     int local_times[2] = {0, 0};
     int pending_enqueue_acks = 0;
-
+    bool Stolen = false;
+    int lastStolen = 0;
     // Parent Loop: Distribute and Steal
     while (1)
     {
@@ -363,7 +364,6 @@ void TwoCPU(int N, int M)
         {
             int target_cpu_idx = 0;
 
-
             if (local_counts[1] < local_counts[0])
             {
                 target_cpu_idx = 1;
@@ -383,8 +383,11 @@ void TwoCPU(int N, int M)
         }
 
         // 3. Stealing Mechanism (Every N cycles)
-        if (twocpu_batch_ready && twocpu_batch_tick == getClk() && getClk() > 0 && getClk() - last_steal_check >= N)
+        // Wait for batch to be ready (generator finished sending all processes at this tick)
+        // Then check every N seconds, or if we just finished a steal overhead (3 seconds), re-check immediately
+        if (((twocpu_batch_ready && twocpu_batch_tick == getClk()) || generator_done) && getClk() > 0 && (getClk() - last_steal_check >= N || (Stolen && getClk() - lastStolen >= 3)))
         {
+
             // Do not steal until children explicitly acknowledge enqueue completion.
             printf("[Parent]: Checking steal conditions at time %d\n", getClk());
             if (pending_enqueue_acks > 0)
@@ -398,8 +401,14 @@ void TwoCPU(int N, int M)
             local_times[0] = stats->total_time[0];
             local_times[1] = stats->total_time[1];
 
+            // Reset Stolen flag only after we've checked following the overhead period
+            if (Stolen && getClk() - lastStolen >= 3)
+            {
+                Stolen = false;
+            }
+
             last_steal_check = getClk();
-            while (abs(local_times[0] - local_times[1]) > M)
+            if (abs(local_times[0] - local_times[1]) > M)
             {
                 printf("[Parent]: Time difference %d exceeds threshold %d at time %d, initiating steal...\n", abs(local_times[0] - local_times[1]), M, getClk());
                 int richer_idx = (local_times[0] > local_times[1]) ? 0 : 1;
@@ -408,47 +417,53 @@ void TwoCPU(int N, int M)
                 if (stats->count[richer_idx] < 1)
                 {
                     printf("[Parent]: No processes to steal from CPU %d, aborting steal attempt at time %d\n", richer_idx + 1, getClk());
-                    break;
                 }
-
-                int richer_q = (richer_idx == 0) ? msgq_cpu1 : msgq_cpu2;
-                int poorer_q = (poorer_idx == 0) ? msgq_cpu1 : msgq_cpu2;
-
-                // Send Steal Request to Richer CPU
-                struct cpu_msgbuf cmd_msg;
-                cmd_msg.mtype = 1;
-                cmd_msg.command = 1;
-                printf("[Parent]: Requesting a steal from CPU %d to CPU %d\n", richer_idx + 1, poorer_idx + 1);
-                msgsnd(richer_q, &cmd_msg, sizeof(cmd_msg) - sizeof(long), 0);
-
-                // Wait for Stolen Process on Feedback Queue
-                struct cpu_msgbuf stolen_msg;
-                printf("[Parent]: Waiting for stolen process from CPU %d\n", richer_idx + 1);
-                if (msgrcv(msgq_feedback, &stolen_msg, sizeof(stolen_msg) - sizeof(long), 1, MSG_NOERROR) != -1)
+                else
                 {
-                    if (stolen_msg.command != 0)
+                    int richer_q = (richer_idx == 0) ? msgq_cpu1 : msgq_cpu2;
+                    int poorer_q = (poorer_idx == 0) ? msgq_cpu1 : msgq_cpu2;
+
+                    // Send Steal Request to Richer CPU
+                    struct cpu_msgbuf cmd_msg;
+                    cmd_msg.mtype = 1;
+                    cmd_msg.command = 1;
+                    printf("[Parent]: Requesting a steal from CPU %d to CPU %d\n", richer_idx + 1, poorer_idx + 1);
+                    msgsnd(richer_q, &cmd_msg, sizeof(cmd_msg) - sizeof(long), 0);
+
+                    // Wait for Stolen Process on Feedback Queue
+                    struct cpu_msgbuf stolen_msg;
+                    printf("[Parent]: Waiting for stolen process from CPU %d\n", richer_idx + 1);
+                    if (msgrcv(msgq_feedback, &stolen_msg, sizeof(stolen_msg) - sizeof(long), 1, MSG_NOERROR) != -1)
                     {
-                        printf("[Parent]: CPU %d could not provide a process to steal at time %d\n", richer_idx + 1, getClk());
-                        break;
+                        if (stolen_msg.command != 0)
+                        {
+                            printf("[Parent]: CPU %d could not provide a process to steal at time %d\n", richer_idx + 1, getClk());
+                        }
+                        else
+                        {
+
+                            // Send to Poorer CPU
+                            printf("[Parent]: Sending stolen process %d to CPU %d\n", stolen_msg.data.mprocess.id, poorer_idx + 1);
+                            stolen_msg.command = 0;
+                            msgsnd(poorer_q, &stolen_msg, sizeof(stolen_msg) - sizeof(long), 0);
+
+                            // Apply 3 second overhead to BOTH CPUs
+                            cmd_msg.command = 2; // Overhead
+                            msgsnd(msgq_cpu1, &cmd_msg, sizeof(cmd_msg) - sizeof(long), 0);
+                            msgsnd(msgq_cpu2, &cmd_msg, sizeof(cmd_msg) - sizeof(long), 0);
+                            printf("[Parent]: Applied steal overhead to both CPUs\n");
+                            local_times[richer_idx] -= stolen_msg.data.mprocess.run_time;
+                            local_times[poorer_idx] += stolen_msg.data.mprocess.run_time;
+                        }
                     }
 
-                    // Send to Poorer CPU
-                    printf("[Parent]: Sending stolen process %d to CPU %d\n", stolen_msg.data.mprocess.id, poorer_idx + 1);
-                    stolen_msg.command = 0;
-                    msgsnd(poorer_q, &stolen_msg, sizeof(stolen_msg) - sizeof(long), 0);
+                    twocpu_batch_ready = 0;
+                    twocpu_batch_tick = -1;
 
-                    // Apply 3 second overhead to BOTH CPUs
-                    cmd_msg.command = 2; // Overhead
-                    msgsnd(msgq_cpu1, &cmd_msg, sizeof(cmd_msg) - sizeof(long), 0);
-                    msgsnd(msgq_cpu2, &cmd_msg, sizeof(cmd_msg) - sizeof(long), 0);
-                    printf("[Parent]: Applied steal overhead to both CPUs\n");
-                    local_times[richer_idx] -= stolen_msg.data.mprocess.run_time;
-                    local_times[poorer_idx] += stolen_msg.data.mprocess.run_time;
+                    lastStolen = getClk();
+                    Stolen = true;
                 }
             }
-
-            twocpu_batch_ready = 0;
-            twocpu_batch_tick = -1;
         }
     }
 
