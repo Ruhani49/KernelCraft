@@ -6,9 +6,9 @@ int main(int argc, char *argv[])
 
     // 1. Read the input files.
     char input_filename[256];
-    // snprintf(input_filename, sizeof(input_filename), "%s", INPUT_FILE);
-    printf("Enter the name of the input file: ");
-    scanf("%s", input_filename);
+    snprintf(input_filename, sizeof(input_filename), "%s", INPUT_FILE);
+    // printf("Enter the name of the input file: ");
+    // scanf("%s", input_filename);
     
     int process_count = get_process_count(input_filename);
     struct process processes[process_count];
@@ -114,7 +114,7 @@ void read_file(char *filename, struct process *processes)
         if (is_ignorable_line(line))
             continue;
 
-        if (sscanf(line, "%d %d %d %d", &processes[i].id, &processes[i].arrival_time, &processes[i].run_time, &processes[i].priority) == 4)
+        if (sscanf(line, "%d %d %d %d %d %d", &processes[i].id, &processes[i].arrival_time, &processes[i].run_time, &processes[i].priority, &processes[i].base, &processes[i].limit) == 6)
         {
             i++;
         }
@@ -126,6 +126,7 @@ void get_user_input(struct scheduler_params *params)
 {
     params->algorithm[0] = '\0';
     params->quantum[0] = '\0';
+    params->clearance_quantum[0] = '\0';
     params->steal_cycles[0] = '\0';
     params->load_difference_threshold[0] = '\0';
 
@@ -142,6 +143,8 @@ void get_user_input(struct scheduler_params *params)
     {
         printf("Enter the quantum time: ");
         scanf("%s", params->quantum);
+        printf("Enter the clearance quantum time: ");
+        scanf("%s", params->clearance_quantum);
     }
 
     if (strcmp(params->algorithm, "3") == 0)

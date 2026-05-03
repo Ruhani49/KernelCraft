@@ -1,4 +1,5 @@
 #include "hash_table.h"
+#include "MMU.h"
 #include <stdio.h>
 
 typedef struct PCB
@@ -12,6 +13,11 @@ typedef struct PCB
     int waitTime;
     int priority;
     int state;
+    int semId;
+    pte *page_table;
+    int base;
+    int limit;
+    int page_table_frame_number;
 } PCB;
 
 

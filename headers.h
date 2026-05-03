@@ -24,7 +24,7 @@ typedef short bool;
 #define MQ2KEY 310
 #define MQ3KEY 315
 #define SH2KEY 320
-#define SEMKEY 325
+
 
 ///==============================
 // don't mess with this variable//
@@ -56,6 +56,8 @@ struct process
     int arrival_time;
     int run_time;
     int priority;
+    int base;
+    int limit;
 };
 
 /// @brief Struct for messages sent to the scheduler, containing the process information
@@ -64,6 +66,8 @@ struct schedMsgbuff
     long mtype;
     struct process mprocess;
 };
+
+
 
 /// @brief Gets the ID of the existing message queue for the scheduler to receive process information upon process arrival
 /// @param msgid Pointer to store the ID of the existing message queue
@@ -77,10 +81,16 @@ union Semun
     int val;
 };
 
+/// @brief Creates a semaphore for synchronizing access to shared resources between the scheduler and the processes.
+/// @param semid Semaphore ID to store the created semaphore's ID.
+/// @return Status of the semaphore creation. (0 for success, -1 for failure)
+int create_semaphore(int *semid);
+
 /// @brief Gets the ID of the existing semaphore for synchronizing access to the remaining time shared memory segment, allowing the scheduler and processes to coordinate access to it
 /// @param semid Pointer to store the ID of the existing semaphore
+/// @param semkey The key to use for retrieving the semaphore.
 /// @return Status of the semaphore retrieval (0 for success, -1 for failure)
-int get_semaphore(int *semid);
+int get_semaphore(int *semid, int semkey);
 
 /// @brief Decrements the specified semaphore by 1, blocking if the semaphore value is 0 or less
 /// @param semid semaphore set ID

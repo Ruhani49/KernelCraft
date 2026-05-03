@@ -42,9 +42,27 @@ int get_scheduler_queue(int *msgid)
 
 
 
-int get_semaphore(int *semid)
+int create_semaphore(int *semid)
 {
-    *semid = semget(SEMKEY, 1, 0444);
+    *semid = semget(IPC_PRIVATE, 1, 0666 | IPC_CREAT);
+    if (*semid == -1)
+    {
+        perror("Error in create_semaphore()");
+        return -1;
+    }
+    union Semun semun;
+    semun.val = 0;
+    if (semctl(*semid, 0, SETVAL, semun) == -1)
+    {
+        perror("Error in create_semaphore() - semctl SETVAL");
+        return -1;
+    }
+    return 0;
+}
+
+int get_semaphore(int *semid, int semkey)
+{
+    *semid = semget(semkey, 1, 0444);
     if (*semid == -1)
     {
         perror("Error in get_semaphore()");

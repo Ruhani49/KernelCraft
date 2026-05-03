@@ -1,4 +1,5 @@
 #include "queue.h"
+#include "MMU.h"
 
 
 typedef struct PCB
@@ -12,6 +13,11 @@ typedef struct PCB
     int waitTime;
     int priority;
     int state;
+    int semId;
+    pte *page_table;
+    int base;
+    int limit;
+    int page_table_frame_number;
 } PCB;
 
 

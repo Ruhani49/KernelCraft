@@ -190,6 +190,8 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
                     if (stolen->pid > 0)
                     {
                         hash_table_delete(&pcb_table, stolen->pid);
+                        kill(stolen->pid, SIGKILL);
+                        semctl(stolen->semId, 0, IPC_RMID);
                     }
                     logProcessTwoCPU(stolen, STOLEN, 0, 0, cpu_id);
                     free(stolen);
@@ -230,13 +232,12 @@ void child_scheduler(int cpu_id, int msgq_in, int msgq_feedback, struct shm_stat
             currentProcess = dequeue(&cpu_queue);
             sync_pcb_wait(currentProcess);
             currentProcess->startTime = getClk();
-            executeProcess(currentProcess);
+            up(currentProcess->semId, 0);
             remainingTime = currentProcess->runTime;
             printf("[CPU %d]: Process %d started at time %d\n", cpu_id, currentProcess->id, getClk());
 
             if (currentProcess->pid > 0)
             {
-                hash_table_insert(&pcb_table, currentProcess);
                 logProcessTwoCPU(currentProcess, STARTED, 0, 0, cpu_id);
             }
             currentProcess->state = RUNNING;
@@ -498,6 +499,7 @@ void cleanUpChild()
     if (currentProcess)
     {
         kill(currentProcess->pid, SIGKILL);
+        semctl(currentProcess->semId, 0, IPC_RMID);
         free(currentProcess);
     }
     hash_table_destroy(&pcb_table);
@@ -507,6 +509,7 @@ void cleanUpChild()
         if (pcb->pid > 0)
         {
             kill(pcb->pid, SIGKILL);
+            semctl(pcb->semId, 0, IPC_RMID);
         }
         free(pcb);
     }

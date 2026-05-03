@@ -3,7 +3,9 @@
 #include "headers.h"
 #include "queue.h"
 #include "hash_table.h"
+#include "MMU.h"
 #define LOG_FILE "scheduler.log"
+
 #define HASH_TABLE_SIZE 10
 // process state
 #define WAITING 0
@@ -47,6 +49,11 @@ typedef struct PCB
     int waitTime;
     int priority;
     int state;
+    int semId;
+    int page_table_frame_number;
+    pte *page_table;
+    int base;
+    int limit;
 } PCB;
 
 
@@ -73,9 +80,6 @@ void dequeuePCB(Queue *queue, PCB** currentProcess);
 PCB* enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority);
 
 
-/// @brief Executes the process represented by `block`, starting it if it hasn't been started before or resuming it if it has been preempted.
-/// @param block The process control block representing the process to execute.
-void executeProcess(PCB *block);
 
 
 /// @brief Utility function to get the state as a string for logging purposes.
@@ -105,7 +109,8 @@ void HPF();
 
 /// @brief Scheduling algorithm: Round Robin.
 /// @param quantum The time quantum to use for Round Robin scheduling. Must be greater than 0.
-void RR(int quantum);
+/// @param clearance_quantum 
+void RR(int quantum, int clearance_quantum);
 
 /// @brief Scheduling algorithm: Two-CPU First-Come-First-Serve.
 void TwoCPU(int N, int M);
@@ -116,11 +121,6 @@ void interruptHandler();
 
 /// @brief Cleans up resources used by the scheduler and any IPC resources.
 void cleanUp();
-
-/// @brief Creates a semaphore for synchronizing access to shared resources between the scheduler and the processes.
-/// @param semid Semaphore ID to store the created semaphore's ID.
-/// @return Status of the semaphore creation. (0 for success, -1 for failure)
-int create_semaphore(int *semid);
 
 
 /// @brief Creates a message queue to be used for the two-cpu main scheduler, dispatch processes to the two CPUs.

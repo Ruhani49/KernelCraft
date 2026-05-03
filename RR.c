@@ -5,7 +5,7 @@ int rr_switch_overhead = 0;
 static bool currentProcessDead = false;
 void processFinishedRR();
 
-void RR(int quantum)
+void RR(int quantum, int clearance_quantum)
 {
     int logged_end_of_generator = false;
     int last_clock_tick = 1;
@@ -34,7 +34,8 @@ void RR(int quantum)
             freePerfMetrics(&global_metrics);
             break;
         }
-        else if (generator_done && !logged_end_of_generator)
+        
+        if (generator_done && !logged_end_of_generator)
         {
             printf("[scheduler.c]: Generator done, waiting for remaining processes to finish...\n");
             logged_end_of_generator = true;
@@ -111,18 +112,9 @@ void RR(int quantum)
             if (currentProcess->startTime == -1)
             {
                 currentProcess->startTime = getClk();
-                executeProcess(currentProcess);
-
-                if (currentProcess->pid > 0)
-                {
-                    printf("[scheduler.c]: Process %d started at time %d\n", currentProcess->id, getClk());
-                    hash_table_insert(&pcb_table, currentProcess);
-                    logProcess(currentProcess, STARTED, 0, 0);
-                }
-                else
-                {
-                    perror("fork failed");
-                }
+                up(currentProcess->semId, 0);
+                printf("[scheduler.c]: Process %d started at time %d\n", currentProcess->id, getClk());
+                logProcess(currentProcess, STARTED, 0, 0);
             }
             else
             {

@@ -9,6 +9,7 @@ struct scheduler_params
 {
     char algorithm[8];                 // 1 for HPF, 2 for RR, 3 for FCFS
     char quantum[8];                   // Only for RR
+    char clearance_quantum[8];         // Only for RR
     char steal_cycles[8];              // Only for FCFS
     char load_difference_threshold[8]; // Only for FCFS
 };

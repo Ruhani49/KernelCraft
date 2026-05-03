@@ -1,5 +1,6 @@
 #include "scheduler.h"
 #include "queue.h"
+#include "MMU.h"
 #include <math.h> 
 
 
@@ -31,6 +32,11 @@ int main(int argc, char *argv[])
         fprintf(log, "#At time x process y state arr w total z remain y wait k\n");
         fclose(log);
     }
+    log = fopen(MEMORY_LOG, "w");
+    if (log)
+    {
+        fclose(log);
+    }
     if (argc > 1)
     {
            initPerfMetrics(&global_metrics);
@@ -49,12 +55,18 @@ int main(int argc, char *argv[])
         else if (!strcmp(algorithm, "2"))
         {
             int quantum_arg = 1;
+            int clearance_quantum_arg = 1;
             if (argc > 2 && argv[2] != NULL)
                 quantum_arg = atoi(argv[2]);
+            if (argc > 3 && argv[3] != NULL)
+                clearance_quantum_arg = atoi(argv[3]);
 
             if (quantum_arg < 1)
                 quantum_arg = 1;
-            RR(quantum_arg);
+            if (clearance_quantum_arg < 1)
+                clearance_quantum_arg = 1;
+            initialize_memory();
+            RR(quantum_arg, clearance_quantum_arg);
         }
         else if (!strcmp(algorithm, "3"))
         {
@@ -81,6 +93,7 @@ void cleanUp()
     if (currentProcess)
     {
         kill(currentProcess->pid, SIGKILL);
+        semctl(currentProcess->semId, 0, IPC_RMID);
         free(currentProcess);
     }
     hash_table_destroy(&pcb_table);
@@ -90,6 +103,7 @@ void cleanUp()
         if (pcb->pid > 0)
         {
             kill(pcb->pid, SIGKILL);
+            semctl(pcb->semId, 0, IPC_RMID);
         }
         free(pcb);
     }
@@ -97,21 +111,6 @@ void cleanUp()
 }
 
 
-int create_semaphore(int *semid)
-{
-    *semid = semget(SEMKEY, 1, 0666 | IPC_CREAT);
-    if (*semid == -1)
-    {
-        return -1;
-    }
-    union Semun semun;
-    semun.val = 0;
-    if (semctl(*semid, 0, SETVAL, semun) == -1)
-    {
-        return -1;
-    }
-    return 0;
-}
 
 void interruptHandler()
 {
@@ -138,7 +137,7 @@ void sync_pcb_wait(PCB *pcb)
         pcb->waitTime = 0;
 }
 
-void executeProcess(PCB *block)
+void allocateProcess(PCB *block)
 {
 
     int pid = fork();
@@ -152,12 +151,15 @@ void executeProcess(PCB *block)
     if (pid == 0)
     {
         char remainingTime[16];
+        char semIdStr[16];
         snprintf(remainingTime, sizeof(remainingTime), "%d", block->remainingTime);
-        execl("./process.out", "./process.out", remainingTime, (char *)NULL);
+        snprintf(semIdStr, sizeof(semIdStr), "%d", block->semId);
+        execl("./process.out", "./process.out", remainingTime, semIdStr, (char *)NULL);
         perror("execl process.out");
         exit(1);
     }
     block->pid = pid;
+    hash_table_insert(&pcb_table, block);
 }
 
 PCB* enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
@@ -172,6 +174,8 @@ PCB* enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
     }
 
     block->startTime = -1;
+    block->base = process.base;
+    block->limit = process.limit;
     block->remainingTime = process.run_time;
     block->runTime = process.run_time;
     block->waitTime = 0;
@@ -179,7 +183,9 @@ PCB* enqueuePCB(Queue *queue, struct schedMsgbuff message, bool byPriority)
     block->arrival = process.arrival_time;
     block->id = process.id;
     block->priority = process.priority;
-    block->pid = -1;
+    create_semaphore(&block->semId);
+    
+    allocateProcess(block);
     if (byPriority)
     {
         enqueueByPriority(queue, block, process.priority);
@@ -198,8 +204,7 @@ void dequeuePCB(Queue *queue, PCB** currentProcess)
         {
             (*currentProcess)->startTime = getClk();
             sync_pcb_wait(*currentProcess);
-            executeProcess(*currentProcess);
-            hash_table_insert(&pcb_table, *currentProcess);
+            up((*currentProcess)->semId, 0);
             logProcess(*currentProcess, STARTED, 0, 0);
             printf("[scheduler.c]: Process %d started at time %d\n", (*currentProcess)->id, getClk());
         }
