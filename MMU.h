@@ -37,6 +37,7 @@ typedef struct PCB
     pte *page_table;
     int base;
     int limit;
+    int blocked_until;
 } PCB;
 
 // Physical Frame Tracker structure
@@ -51,12 +52,12 @@ typedef struct {
 extern frame physical_memory[NUM_FRAMES];
 
 void initialize_memory();
-int allocate_initial_process_memory(PCB *pcb);
+void allocate_initial_process_memory(PCB *pcb);
 int process_memory_request(PCB *pcb, int requested_page, int is_write);
-static int allocate_or_evict_frame(int *write_back_penalty);
+static int allocate_or_evict_frame(bool *is_write_back);
 
 void access_page(PCB *pcb, int page_num, int is_write);
-int handle_page_fault(PCB *pcb, int requested_page);
+bool handle_page_fault(PCB *pcb, int requested_page);
 void reset_nru_bits();
 void free_process_memory(PCB *pcb);
 

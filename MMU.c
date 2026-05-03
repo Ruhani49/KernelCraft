@@ -26,7 +26,7 @@ void initialize_memory() {
         physical_memory[i].page_num = -1;
         physical_memory[i].mapped_pte = NULL;
     }
-    printf("[MMU] Physical memory initialized with %d frames.\\n", NUM_FRAMES);
+    printf("[MMU] Physical memory initialized with %d frames.\n", NUM_FRAMES);
 }
 
 static int find_free_frame() {
@@ -71,8 +71,8 @@ static int find_nru_victim() {
     return target_frame;
 }
 
-static int allocate_or_evict_frame(int *write_back_penalty) {
-    *write_back_penalty = 0;
+static int allocate_or_evict_frame(bool *is_write_back) {
+    *is_write_back = 0;
     
     int frame = find_free_frame();
     if (frame != -1) {
@@ -85,7 +85,7 @@ static int allocate_or_evict_frame(int *write_back_penalty) {
 
     // Is the victim modified?
     if (victim_pte->modified == 1) {
-        *write_back_penalty = 10; // Takes 10 ticks to save to disk
+        *is_write_back = 1; 
         logMemory(MEM_SWAP_OUT, physical_memory[frame].pid, -1, physical_memory[frame].page_num);
     }
 
@@ -95,13 +95,12 @@ static int allocate_or_evict_frame(int *write_back_penalty) {
     
     return frame;
 }
-int allocate_initial_process_memory(PCB *pcb) {
-    int penalty_ticks = 0;
+
+void allocate_initial_process_memory(PCB *pcb) {
+    bool is_write_back = 0;
+    int pt_frame = allocate_or_evict_frame(&is_write_back);
     
-    // 1. Allocate a frame for the Page Table (may trigger eviction)
-    int pt_frame = allocate_or_evict_frame(&penalty_ticks);
     
-    // 2. Claim it for the Page Table
     physical_memory[pt_frame].is_free = 0;
     physical_memory[pt_frame].pid = pcb->pid;
     physical_memory[pt_frame].is_page_table = 1;
@@ -119,8 +118,16 @@ int allocate_initial_process_memory(PCB *pcb) {
         pcb->page_table[i].frame_number = -1;
     }
 
+    int page_0_frame = allocate_or_evict_frame(&is_write_back);
 
-    return penalty_ticks; 
+    physical_memory[page_0_frame].is_free = 0;
+    physical_memory[page_0_frame].pid = pcb->pid;
+    physical_memory[page_0_frame].is_page_table = 0;
+    physical_memory[page_0_frame].mapped_pte = &pcb->page_table[0];
+
+    pcb->page_table[0].valid = 1;
+    pcb->page_table[0].frame_number = page_0_frame;
+
 }
 
 int process_memory_request(PCB *pcb, int requested_page, int is_write) {
@@ -136,9 +143,9 @@ int process_memory_request(PCB *pcb, int requested_page, int is_write) {
         // Miss
         penalty_ticks = 10;
         logMemory(MEM_PAGE_FAULT, pcb->pid, to_binary(requested_page), -1);
-        int write_back = handle_page_fault(pcb, requested_page);
-        
-        if (write_back == 1) {
+        bool is_write_back = handle_page_fault(pcb, requested_page);
+        access_page(pcb, requested_page, is_write);
+        if (is_write_back) {
             penalty_ticks += 10;
         }
         return penalty_ticks;
@@ -155,10 +162,10 @@ void access_page(PCB *pcb, int page_num, int is_write) {
 
 
 
-int handle_page_fault(PCB *pcb, int requested_page) {
+bool handle_page_fault(PCB *pcb, int requested_page) {
     
-    int write_back_needed = 0;
-    int frame_to_use = allocate_or_evict_frame(&write_back_needed);
+    bool is_write_back = 0;
+    int frame_to_use = allocate_or_evict_frame(&is_write_back);
 
     // Assign the new page to the frame
     physical_memory[frame_to_use].is_free = 0;
@@ -167,19 +174,19 @@ int handle_page_fault(PCB *pcb, int requested_page) {
     physical_memory[frame_to_use].page_num = requested_page;
     physical_memory[frame_to_use].mapped_pte = &pcb->page_table[requested_page];
 
-    logMemory(MEM_DISK_LOAD, pcb->pid, frame_to_use, requested_page);
+    logMemory(MEM_DISK_LOAD, pcb->pid, pcb->base + requested_page, frame_to_use);
 
     // Update the faulting process's page table
     pcb->page_table[requested_page].valid = 1;
     pcb->page_table[requested_page].frame_number = frame_to_use;
-    pcb->page_table[requested_page].referenced = 1;
+    pcb->page_table[requested_page].referenced = 0;
     pcb->page_table[requested_page].modified = 0;
 
-    return write_back_needed;
+    return is_write_back;
 }
 
 
-// Called every K quantity of time to reset R bits for NRU
+// Called every K quantum to reset R bits for NRU
 void reset_nru_bits() {
     for (int i = 0; i < NUM_FRAMES; i++) {
         if (!physical_memory[i].is_free && !physical_memory[i].is_page_table) {
@@ -218,19 +225,19 @@ void logMemory(int logType, int proc_id, int addr, int pageNum)
     switch (logType)
     {
     case MEM_PAGE_FAULT:
-        fprintf(f, "# PageFault upon VA \"%d\" from process \"%d\"\n", addr, proc_id);
+        fprintf(f, "PageFault upon VA \"%d\" from process \"%d\"\n", addr, proc_id);
         break;
     case MEM_FREE_PHYS:
-        fprintf(f, "# Free Physical page \"%d\" allocated\n", pageNum);
+        fprintf(f, "Free Physical page \"%d\" allocated\n", pageNum);
         break;
     case MEM_SWAP_OUT:
-        fprintf(f, "# Swapping out page \"%d\" to disk\n", pageNum);
+        fprintf(f, "Swapping out page \"%d\" to disk\n", pageNum);
         break;
     case MEM_DISK_LOAD:
-        fprintf(f, "# At time \"%d\" disk address \"%d\" for process \"%d\" is loaded into memory page \"%d\".\n", getClk(), addr, proc_id, pageNum);
+        fprintf(f, "At time \"%d\" disk address \"%d\" for process \"%d\" is loaded into memory page \"%d\".\n", getClk(), addr, proc_id, pageNum);
         break;
     default:
-        fprintf(f, "# Unknown memory log type %d\n", logType);
+        fprintf(f, "Unknown memory log type %d\n", logType);
         break;
     }
 

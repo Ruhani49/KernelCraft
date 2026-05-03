@@ -65,7 +65,7 @@ int main(int argc, char *argv[])
                 quantum_arg = 1;
             if (clearance_quantum_arg < 1)
                 clearance_quantum_arg = 1;
-            initialize_memory();
+            
             RR(quantum_arg, clearance_quantum_arg);
         }
         else if (!strcmp(algorithm, "3"))
