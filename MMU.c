@@ -39,6 +39,38 @@ static int find_free_frame() {
 }
 
 
+static int find_nru_victim() {
+    int target_frame = -1;
+    int lowest_class = 4; // Classes are 0, 1, 2, 3
+
+    for (int i = 0; i < NUM_FRAMES; i++) {
+        // Skip free frames and page tables!
+        if (physical_memory[i].is_free || physical_memory[i].is_page_table) continue;
+
+        pte *entry = physical_memory[i].mapped_pte;
+        int r = entry->referenced;
+        int m = entry->modified;
+        
+        // Calculate class (00=0, 01=1, 10=2, 11=3)
+        int class_val = (r << 1) | m; 
+
+        if (class_val < lowest_class) {
+            lowest_class = class_val;
+            target_frame = i;
+        }
+        
+        // If we found a Class 0, we can't get any lower. Stop searching.
+        if (lowest_class == 0) break; 
+    }
+
+    if (target_frame == -1){
+        // This should never happen since we should only call this when all frames are occupied.
+        fprintf(stderr, "Error: No frame available for allocation or eviction!\n");
+        exit(1);
+    }
+    return target_frame;
+}
+
 static int allocate_or_evict_frame(int *write_back_penalty) {
     *write_back_penalty = 0;
     
@@ -60,10 +92,9 @@ static int allocate_or_evict_frame(int *write_back_penalty) {
     // Unmap the victim
     victim_pte->valid = 0;
     victim_pte->frame_number = -1;
-
+    
     return frame;
 }
-
 int allocate_initial_process_memory(PCB *pcb) {
     int penalty_ticks = 0;
     
@@ -122,37 +153,6 @@ void access_page(PCB *pcb, int page_num, int is_write) {
     }
 }
 
-static int find_nru_victim() {
-    int target_frame = -1;
-    int lowest_class = 4; // Classes are 0, 1, 2, 3
-
-    for (int i = 0; i < NUM_FRAMES; i++) {
-        // Skip free frames and page tables!
-        if (physical_memory[i].is_free || physical_memory[i].is_page_table) continue;
-
-        pte *entry = physical_memory[i].mapped_pte;
-        int r = entry->referenced;
-        int m = entry->modified;
-        
-        // Calculate class (00=0, 01=1, 10=2, 11=3)
-        int class_val = (r << 1) | m; 
-
-        if (class_val < lowest_class) {
-            lowest_class = class_val;
-            target_frame = i;
-        }
-        
-        // If we found a Class 0, we can't get any lower. Stop searching.
-        if (lowest_class == 0) break; 
-    }
-
-    if (target_frame == -1){
-        // This should never happen since we should only call this when all frames are occupied.
-        fprintf(stderr, "Error: No frame available for allocation or eviction!\n");
-        exit(1);
-    }
-    return target_frame;
-}
 
 
 int handle_page_fault(PCB *pcb, int requested_page) {

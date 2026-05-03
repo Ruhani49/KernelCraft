@@ -3,11 +3,22 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include "headers.h"
 #define MEMORY_LOG "memory.log"
 
 #define MEMORY_SIZE 512
 #define PAGE_SIZE 16
 #define NUM_FRAMES (MEMORY_SIZE / PAGE_SIZE)
+
+
+
+// Page Table Entry structure
+typedef struct {
+    int frame_number;
+    int valid;       // 1 if present in RAM, 0 if on disk
+    int referenced;  // R bit
+    int modified;    // M bit
+} pte;
 
 
 typedef struct PCB
@@ -28,14 +39,6 @@ typedef struct PCB
     int limit;
 } PCB;
 
-// Page Table Entry structure
-typedef struct {
-    int frame_number;
-    int valid;       // 1 if present in RAM, 0 if on disk
-    int referenced;  // R bit
-    int modified;    // M bit
-} pte;
-
 // Physical Frame Tracker structure
 typedef struct {
     int is_free;       // 1 if free, 0 if occupied
@@ -50,7 +53,7 @@ extern frame physical_memory[NUM_FRAMES];
 void initialize_memory();
 int allocate_initial_process_memory(PCB *pcb);
 int process_memory_request(PCB *pcb, int requested_page, int is_write);
-int allocate_or_evict_frame(int *write_back_penalty);
+static int allocate_or_evict_frame(int *write_back_penalty);
 
 void access_page(PCB *pcb, int page_num, int is_write);
 int handle_page_fault(PCB *pcb, int requested_page);

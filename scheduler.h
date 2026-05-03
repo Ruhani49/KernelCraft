@@ -38,23 +38,6 @@ extern int rr_quantum_remaining;
 extern int rr_switch_overhead;
 
 
-typedef struct PCB
-{
-    int id;
-    int pid;
-    int arrival;
-    int runTime;
-    int startTime;
-    int remainingTime;
-    int waitTime;
-    int priority;
-    int state;
-    int semId;
-    int page_table_frame_number;
-    pte *page_table;
-    int base;
-    int limit;
-} PCB;
 
 
 typedef struct {

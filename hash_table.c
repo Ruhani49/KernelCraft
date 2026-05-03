@@ -1,24 +1,7 @@
 #include "hash_table.h"
-#include "MMU.h"
+
 #include <stdio.h>
 
-typedef struct PCB
-{
-    int id;
-    int pid;
-    int arrival;
-    int runTime;
-    int startTime;
-    int remainingTime;
-    int waitTime;
-    int priority;
-    int state;
-    int semId;
-    pte *page_table;
-    int base;
-    int limit;
-    int page_table_frame_number;
-} PCB;
 
 
 int hash_table_hash(int id, int table_size) {

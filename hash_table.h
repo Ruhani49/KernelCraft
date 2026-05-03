@@ -1,6 +1,7 @@
 #ifndef HASH_TABLE_H
 #define HASH_TABLE_H
 
+#include "MMU.h"
 #include <stdlib.h>
 #include <stdbool.h>
 
