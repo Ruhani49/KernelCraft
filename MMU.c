@@ -104,7 +104,7 @@ int process_memory_request(PCB *pcb, int requested_page, int is_write) {
     else {
         // Miss
         penalty_ticks = 10;
-        logMemory(MEM_PAGE_FAULT, pcb->pid, to_binary(requested_page), -1); // TODO log actual VA not just page number
+        logMemory(MEM_PAGE_FAULT, pcb->pid, to_binary(requested_page), -1);
         int write_back = handle_page_fault(pcb, requested_page);
         
         if (write_back == 1) {
