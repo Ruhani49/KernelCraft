@@ -23,6 +23,7 @@ void initialize_memory() {
         physical_memory[i].is_free = 1;
         physical_memory[i].pid = -1;
         physical_memory[i].is_page_table = 0;
+        physical_memory[i].is_reserved = 0;
         physical_memory[i].page_num = -1;
         physical_memory[i].mapped_pte = NULL;
     }
@@ -45,7 +46,7 @@ static int find_nru_victim() {
 
     for (int i = 0; i < NUM_FRAMES; i++) {
         // Skip free frames and page tables!
-        if (physical_memory[i].is_free || physical_memory[i].is_page_table) continue;
+        if (physical_memory[i].is_free || physical_memory[i].is_page_table || physical_memory[i].is_reserved) continue;
 
         pte *entry = physical_memory[i].mapped_pte;
         int r = entry->referenced;
@@ -76,16 +77,17 @@ static int allocate_or_evict_frame(bool *is_write_back) {
     
     int frame = find_free_frame();
     if (frame != -1) {
+        logMemory(MEM_FREE_PHYS, -1, -1, frame);
         return frame; // Found a free one, no penalty!
     }
-
+    
     // Memory is full, we must evict!
     frame = find_nru_victim();
     pte *victim_pte = physical_memory[frame].mapped_pte;
 
     // Is the victim modified?
     if (victim_pte->modified == 1) {
-        *is_write_back = 1; 
+        *is_write_back = 1;
         logMemory(MEM_SWAP_OUT, physical_memory[frame].pid, -1, physical_memory[frame].page_num);
     }
 
@@ -102,7 +104,7 @@ void allocate_initial_process_memory(PCB *pcb) {
     
     
     physical_memory[pt_frame].is_free = 0;
-    physical_memory[pt_frame].pid = pcb->pid;
+    physical_memory[pt_frame].pid = pcb->id;
     physical_memory[pt_frame].is_page_table = 1;
     physical_memory[pt_frame].mapped_pte = NULL;
     
@@ -121,29 +123,35 @@ void allocate_initial_process_memory(PCB *pcb) {
     int page_0_frame = allocate_or_evict_frame(&is_write_back);
 
     physical_memory[page_0_frame].is_free = 0;
-    physical_memory[page_0_frame].pid = pcb->pid;
+    physical_memory[page_0_frame].pid = pcb->id;
     physical_memory[page_0_frame].is_page_table = 0;
     physical_memory[page_0_frame].mapped_pte = &pcb->page_table[0];
+
+    
+    logMemory(MEM_DISK_LOAD, pcb->id, pcb->base + 0, page_0_frame);
 
     pcb->page_table[0].valid = 1;
     pcb->page_table[0].frame_number = page_0_frame;
 
+    printf("[MMU.c]: Allocated initial memory for process %d: page table at frame %d, first page at frame %d at time %d\n", pcb->id, pt_frame, page_0_frame, getClk());
 }
 
-int process_memory_request(PCB *pcb, int requested_page, int is_write) {
+int process_memory_request(PCB *pcb, int requested_address, int is_write, int* frame_to_load) {
     int penalty_ticks = 0;
-
+    int requested_page = requested_address / PAGE_SIZE;
 
     if (pcb->page_table[requested_page].valid == 1) {
         // Hit
+        printf("[MMU.c]: Process %d requested page %d at time %d. Hit!\n", pcb->id, requested_page, getClk());
         access_page(pcb, requested_page, is_write);
         return penalty_ticks; 
     } 
     else {
         // Miss
+        printf("[MMU.c]: Process %d requested page %d at time %d. Miss! Handling page fault...\n", pcb->id, requested_page, getClk());
         penalty_ticks = 10;
-        logMemory(MEM_PAGE_FAULT, pcb->pid, to_binary(requested_page), -1);
-        bool is_write_back = handle_page_fault(pcb, requested_page);
+        logMemory(MEM_PAGE_FAULT, pcb->id, to_binary(requested_address), -1);
+        bool is_write_back = handle_page_fault(pcb, requested_page, frame_to_load);
         access_page(pcb, requested_page, is_write);
         if (is_write_back) {
             penalty_ticks += 10;
@@ -162,25 +170,29 @@ void access_page(PCB *pcb, int page_num, int is_write) {
 
 
 
-bool handle_page_fault(PCB *pcb, int requested_page) {
+bool handle_page_fault(PCB *pcb, int requested_page, int * frame_to_load) {
     
     bool is_write_back = 0;
     int frame_to_use = allocate_or_evict_frame(&is_write_back);
 
     // Assign the new page to the frame
     physical_memory[frame_to_use].is_free = 0;
-    physical_memory[frame_to_use].pid = pcb->pid;
+    physical_memory[frame_to_use].pid = pcb->id;
     physical_memory[frame_to_use].is_page_table = 0;
+    physical_memory[frame_to_use].is_reserved = 1;
     physical_memory[frame_to_use].page_num = requested_page;
     physical_memory[frame_to_use].mapped_pte = &pcb->page_table[requested_page];
 
-    logMemory(MEM_DISK_LOAD, pcb->pid, pcb->base + requested_page, frame_to_use);
+    
 
     // Update the faulting process's page table
     pcb->page_table[requested_page].valid = 1;
     pcb->page_table[requested_page].frame_number = frame_to_use;
     pcb->page_table[requested_page].referenced = 0;
     pcb->page_table[requested_page].modified = 0;
+
+
+    *frame_to_load = frame_to_use;
 
     return is_write_back;
 }
@@ -212,6 +224,9 @@ void free_process_memory(PCB *pcb) {
     free(pcb->page_table); // should free limit * sizeof(pte) bytes
 }
 
+void unreserve_frame(int frame_number) {
+    physical_memory[frame_number].is_reserved = 0;
+}
 
 void logMemory(int logType, int proc_id, int addr, int pageNum)
 {
@@ -225,16 +240,16 @@ void logMemory(int logType, int proc_id, int addr, int pageNum)
     switch (logType)
     {
     case MEM_PAGE_FAULT:
-        fprintf(f, "PageFault upon VA \"%d\" from process \"%d\"\n", addr, proc_id);
+        fprintf(f, "PageFault upon VA %d from process %d\n", addr, proc_id);
         break;
     case MEM_FREE_PHYS:
-        fprintf(f, "Free Physical page \"%d\" allocated\n", pageNum);
+        fprintf(f, "Free Physical page %d allocated\n", pageNum);
         break;
     case MEM_SWAP_OUT:
-        fprintf(f, "Swapping out page \"%d\" to disk\n", pageNum);
+        fprintf(f, "Swapping out page %d to disk\n", pageNum);
         break;
     case MEM_DISK_LOAD:
-        fprintf(f, "At time \"%d\" disk address \"%d\" for process \"%d\" is loaded into memory page \"%d\".\n", getClk(), addr, proc_id, pageNum);
+        fprintf(f, "At time %d disk address %d for process %d is loaded into memory page %d.\n", getClk(), addr, proc_id, pageNum);
         break;
     default:
         fprintf(f, "Unknown memory log type %d\n", logType);

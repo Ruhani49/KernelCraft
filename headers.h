@@ -24,7 +24,7 @@ typedef short bool;
 #define MQ2KEY 310
 #define MQ3KEY 315
 #define SH2KEY 320
-
+#define MEMREQ_MQ_KEY 900
 
 ///==============================
 // don't mess with this variable//
@@ -67,12 +67,22 @@ struct schedMsgbuff
     struct process mprocess;
 };
 
+struct memReqMsgbuff {
+        long mtype;
+        struct {
+            int process_id;
+            int address;
+            char op;
+            int time;
+        } mrequest;
+    };
 
 
 /// @brief Gets the ID of the existing message queue for the scheduler to receive process information upon process arrival
 /// @param msgid Pointer to store the ID of the existing message queue
+/// @param mq_key The key to use for retrieving the message queue.
 /// @return Status of the message queue retrieval (0 for success, -1 for failure)
-int get_scheduler_queue(int *msgid);
+int get_message_queue(int *msgid, int mq_key);
 
 
 

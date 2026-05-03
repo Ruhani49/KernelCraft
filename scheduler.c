@@ -40,7 +40,7 @@ int main(int argc, char *argv[])
     if (argc > 1)
     {
            initPerfMetrics(&global_metrics);
-        int status = get_scheduler_queue(&msgq_id);
+        int status = get_message_queue(&msgq_id, MQKEY);
         if (status == -1)
         {
             exit(2);
@@ -237,12 +237,14 @@ const char *stateToString(int state)
         return "stopped";
     case FINISHED:
         return "finished";
+    case BLOCKED:
+        return "blocked";
     default:
         return "unknown";
     }
 }
 
-int create_process_queue(int key)
+int create_message_queue(int key)
 {
     int msgid = msgget(key, 0666 | IPC_CREAT);
     if (msgid == -1)

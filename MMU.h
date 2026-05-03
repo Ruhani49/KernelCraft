@@ -20,7 +20,6 @@ typedef struct {
     int modified;    // M bit
 } pte;
 
-
 typedef struct PCB
 {
     int id;
@@ -38,6 +37,7 @@ typedef struct PCB
     int base;
     int limit;
     int blocked_until;
+    int pending_frame_number;
 } PCB;
 
 // Physical Frame Tracker structure
@@ -47,19 +47,21 @@ typedef struct {
     pte *mapped_pte;   // Pointer to the PTE that maps to this frame (NULL if it's a page table frame)
     int page_num;
     int is_page_table; // 1 if this frame holds a page table (cannot be evicted)
+    int is_reserved; // data is being loaded into this frame, so it cannot be evicted until loading is complete
 } frame;
 
 extern frame physical_memory[NUM_FRAMES];
 
 void initialize_memory();
 void allocate_initial_process_memory(PCB *pcb);
-int process_memory_request(PCB *pcb, int requested_page, int is_write);
+int process_memory_request(PCB *pcb, int requested_address, int is_write, int* frame_to_load);
 static int allocate_or_evict_frame(bool *is_write_back);
 
 void access_page(PCB *pcb, int page_num, int is_write);
-bool handle_page_fault(PCB *pcb, int requested_page);
+bool handle_page_fault(PCB *pcb, int requested_page, int * frame_to_load);
 void reset_nru_bits();
 void free_process_memory(PCB *pcb);
+void unreserve_frame(int frame_num);
 
 
 // Memory log event types

@@ -1,4 +1,5 @@
 #include "headers.h"
+#include <errno.h>
 
 #define MAX_REQUEST_LINE 256
 
@@ -11,14 +12,16 @@ typedef struct
 
 int remainingtime;
 int proc_start;
+int mem_req_msgq_id = -1;
+int semid = -1;
 
-static void preempt(void)
+static void preempt()
 {
     printf("[process.c]: Received SIGUSR1, preempted at time: %d with remaining time: %d\n", getClk(), remainingtime);
     pause();
 }
 
-static void cont(void)
+static void cont()
 {
     proc_start = getClk();
     printf("[process.c]: Received SIGCONT, resuming execution at time: %d with remaining time: %d\n", getClk(), remainingtime);
@@ -67,20 +70,36 @@ static int loadRequestsIntoArray(FILE *file, MemoryRequest requests[], int reque
             index++;
         }
     }
-
+    fclose(file);
     return index;
 }
 
-static void handleDueRequests(const MemoryRequest requests[], int requestCount, int *nextRequest, int elapsedTime)
+static int sendMemoryRequest(int mem_req_msgq_id, int process_id, int address, char op, int time)
+{
+    
+    struct memReqMsgbuff message;
+    message.mtype = process_id;
+    message.mrequest.process_id = process_id;
+    message.mrequest.address = address;
+    message.mrequest.op = op;
+    message.mrequest.time = time;
+
+    if (msgsnd(mem_req_msgq_id, &message, sizeof(message.mrequest), 0) == -1)
+        perror("msgsnd memory request");
+    
+    down(semid, 0);
+    return 0;
+}
+
+
+
+static void handleDueRequests(const MemoryRequest requests[], int requestCount, int *nextRequest, int elapsedTime, int mem_req_msgq_id, int process_id)
 {
     while (*nextRequest < requestCount && requests[*nextRequest].time <= elapsedTime)
     {
-        printf("[process.c]: Request due at time %d -> address=%d, op=%c\n",
-               requests[*nextRequest].time,
-               requests[*nextRequest].address,
-               requests[*nextRequest].op);
+        
+        sendMemoryRequest(mem_req_msgq_id, process_id, requests[*nextRequest].address, requests[*nextRequest].op, requests[*nextRequest].time);
         (*nextRequest)++;
-        // TODO notify scheduler of memory request via IPC (e.g. message queue)
     }
 }
 
@@ -92,7 +111,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    int semid = atoi(argv[2]);
+    semid = atoi(argv[2]);
     const char *processId = argv[3];
 
     char filename[128];
@@ -109,7 +128,7 @@ int main(int argc, char *argv[])
 
     down(semid, 0);
     initClk();
-
+    get_message_queue(&mem_req_msgq_id, MEMREQ_MQ_KEY);
     signal(SIGUSR1, preempt);
     signal(SIGCONT, cont);
 
@@ -119,36 +138,23 @@ int main(int argc, char *argv[])
     int nextRequest = 0;
     int time_elapsed = 0;
 
-    if (requestCount > 0)
-    {
-        MemoryRequest requests[requestCount];
-        loadRequestsIntoArray(file, requests, requestCount);
+    
+    MemoryRequest requests[requestCount];
+    loadRequestsIntoArray(file, requests, requestCount);
 
-        while (remainingtime > 0)
+    while (remainingtime > 0)
+    {
+        if (getClk() - proc_start >= 1)
         {
-            if (getClk() - proc_start >= 1)
-            {
-                time_elapsed++;
-                remainingtime--;
-                proc_start = getClk();
-                handleDueRequests(requests, requestCount, &nextRequest, time_elapsed);
-            }
+            time_elapsed++;
+            remainingtime--;
+            proc_start = getClk();
+            handleDueRequests(requests, requestCount, &nextRequest, time_elapsed, mem_req_msgq_id, atoi(argv[3]));
         }
     }
-    else
-    {
-        while (remainingtime > 0)
-        {
-            if (getClk() - proc_start >= 1)
-            {
-                time_elapsed++;
-                remainingtime--;
-                proc_start = getClk();
-            }
-        }
-    }
+    
 
-    fclose(file);
+    
 
     printf("[process.c]: Process finished execution, at time: %d\n", getClk());
     destroyClk(false);

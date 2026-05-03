@@ -17,6 +17,7 @@
 #define STOPPED 2
 #define FINISHED 3
 #define STOLEN 4
+#define BLOCKED 5
 
 
 #define SWITCH_OVERHEAD 1
@@ -109,7 +110,7 @@ void cleanUp();
 /// @brief Creates a message queue to be used for the two-cpu main scheduler, dispatch processes to the two CPUs.
 /// @param key The key to use for creating the message queue.
 /// @return The ID of the created message queue
-int create_process_queue(int key);
+int create_message_queue(int key);
 
 /// @brief Updates the waiting time of a process (PCB) based on the current clock time, its arrival time, its total run time, and its remaining time.
 /// @param pcb The process control block representing the process to update the waiting time for.

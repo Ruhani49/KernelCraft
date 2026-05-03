@@ -29,9 +29,9 @@ void destroyClk(bool terminateAll)
     }
 }
 
-int get_scheduler_queue(int *msgid)
+int get_message_queue(int *msgid, int mq_key)
 {
-    *msgid = msgget(MQKEY, 0444);
+    *msgid = msgget(mq_key, 0444);
     if (*msgid == -1)
     {
         perror("msgget failed");
