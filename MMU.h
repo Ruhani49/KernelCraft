@@ -41,6 +41,7 @@ typedef struct {
     int is_free;       // 1 if free, 0 if occupied
     int pid;           // ID of the process occupying it
     pte *mapped_pte;   // Pointer to the PTE that maps to this frame (NULL if it's a page table frame)
+    int page_num;
     int is_page_table; // 1 if this frame holds a page table (cannot be evicted)
 } frame;
 
@@ -48,7 +49,8 @@ extern frame physical_memory[NUM_FRAMES];
 
 void initialize_memory();
 int allocate_initial_process_memory(PCB *pcb);
-
+int process_memory_request(PCB *pcb, int requested_page, int is_write);
+int allocate_or_evict_frame(int *write_back_penalty);
 
 void access_page(PCB *pcb, int page_num, int is_write);
 int handle_page_fault(PCB *pcb, int requested_page);

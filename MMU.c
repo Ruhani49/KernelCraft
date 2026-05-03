@@ -3,11 +3,27 @@
 // RAM
 frame physical_memory[NUM_FRAMES];
 
+
+int to_binary(int num) {
+    int binary = 0;
+    int place = 1;
+
+    while (num > 0) {
+        int digit = num % 2;
+        binary += digit * place;
+        place *= 10;
+        num /= 2;
+    }
+
+    return binary;
+}
+
 void initialize_memory() {
     for (int i = 0; i < NUM_FRAMES; i++) {
         physical_memory[i].is_free = 1;
         physical_memory[i].pid = -1;
         physical_memory[i].is_page_table = 0;
+        physical_memory[i].page_num = -1;
         physical_memory[i].mapped_pte = NULL;
     }
     printf("[MMU] Physical memory initialized with %d frames.\\n", NUM_FRAMES);
@@ -19,21 +35,52 @@ static int find_free_frame() {
             return i;
         }
     }
-    return -1; // TODO: No free frames (Requires NRU swapping later)
+    return -1;
 }
 
 
-int allocate_initial_process_memory(PCB *pcb) {
-    int pt_frame = find_free_frame();
-    if (pt_frame == -1) return 0;
+static int allocate_or_evict_frame(int *write_back_penalty) {
+    *write_back_penalty = 0;
     
+    int frame = find_free_frame();
+    if (frame != -1) {
+        return frame; // Found a free one, no penalty!
+    }
+
+    // Memory is full, we must evict!
+    frame = find_nru_victim();
+    pte *victim_pte = physical_memory[frame].mapped_pte;
+
+    // Is the victim modified?
+    if (victim_pte->modified == 1) {
+        *write_back_penalty = 10; // Takes 10 ticks to save to disk
+        logMemory(MEM_SWAP_OUT, physical_memory[frame].pid, -1, physical_memory[frame].page_num);
+    }
+
+    // Unmap the victim
+    victim_pte->valid = 0;
+    victim_pte->frame_number = -1;
+
+    return frame;
+}
+
+int allocate_initial_process_memory(PCB *pcb) {
+    int penalty_ticks = 0;
+    
+    // 1. Allocate a frame for the Page Table (may trigger eviction)
+    int pt_frame = allocate_or_evict_frame(&penalty_ticks);
+    
+    // 2. Claim it for the Page Table
     physical_memory[pt_frame].is_free = 0;
     physical_memory[pt_frame].pid = pcb->pid;
     physical_memory[pt_frame].is_page_table = 1;
+    physical_memory[pt_frame].mapped_pte = NULL;
     
+
     pcb->page_table_frame_number = pt_frame;
     pcb->page_table = (pte *)malloc(pcb->limit * sizeof(pte));
     
+    // 3. Initialize all pages to invalid
     for (int i = 0; i < pcb->limit; i++) {
         pcb->page_table[i].valid = 0;
         pcb->page_table[i].referenced = 0;
@@ -41,23 +88,30 @@ int allocate_initial_process_memory(PCB *pcb) {
         pcb->page_table[i].frame_number = -1;
     }
 
-    int page_0_frame = find_free_frame();
-    if (page_0_frame == -1) {
-        physical_memory[pt_frame].is_free = 1;
-        free(pcb->page_table);
-        return 0;
+
+    return penalty_ticks; 
+}
+
+int process_memory_request(PCB *pcb, int requested_page, int is_write) {
+    int penalty_ticks = 0;
+
+
+    if (pcb->page_table[requested_page].valid == 1) {
+        // Hit
+        access_page(pcb, requested_page, is_write);
+        return penalty_ticks; 
+    } 
+    else {
+        // Miss
+        penalty_ticks = 10;
+        logMemory(MEM_PAGE_FAULT, pcb->pid, to_binary(requested_page), -1); // TODO log actual VA not just page number
+        int write_back = handle_page_fault(pcb, requested_page);
+        
+        if (write_back == 1) {
+            penalty_ticks += 10;
+        }
+        return penalty_ticks;
     }
-
-    physical_memory[page_0_frame].is_free = 0;
-    physical_memory[page_0_frame].pid = pcb->pid;
-    physical_memory[page_0_frame].is_page_table = 0;
-    physical_memory[page_0_frame].mapped_pte = &pcb->page_table[0];
-
-    pcb->page_table[0].valid = 1;
-    pcb->page_table[0].frame_number = page_0_frame;
-    pcb->page_table[0].referenced = 1;
-
-    return 1;
 }
 
 
@@ -91,38 +145,29 @@ static int find_nru_victim() {
         // If we found a Class 0, we can't get any lower. Stop searching.
         if (lowest_class == 0) break; 
     }
+
+    if (target_frame == -1){
+        // This should never happen since we should only call this when all frames are occupied.
+        fprintf(stderr, "Error: No frame available for allocation or eviction!\n");
+        exit(1);
+    }
     return target_frame;
 }
 
-int handle_page_fault(PCB *pcb, int requested_page) {
-    int frame_to_use = find_free_frame();
-    
-    // If memory is full, run NRU
-    int write_back_needed = 0;
-    if (frame_to_use == -1) {
-        frame_to_use = find_nru_victim();
-        pte *victim_pte = physical_memory[frame_to_use].mapped_pte;
 
-        // Check if we are evicting a modified page
-        if (victim_pte->modified == 1) {
-            write_back_needed = 1; 
-        }
-        
-        // Update victim's page table to show it's no longer in RAM
-        victim_pte->valid = 0; 
-        victim_pte->frame_number = -1;
-        
-        
-        logMemory(MEM_SWAP_OUT, pcb->pid, -1, frame_to_use);
-    }
+int handle_page_fault(PCB *pcb, int requested_page) {
+    
+    int write_back_needed = 0;
+    int frame_to_use = allocate_or_evict_frame(&write_back_needed);
 
     // Assign the new page to the frame
     physical_memory[frame_to_use].is_free = 0;
     physical_memory[frame_to_use].pid = pcb->pid;
     physical_memory[frame_to_use].is_page_table = 0;
+    physical_memory[frame_to_use].page_num = requested_page;
     physical_memory[frame_to_use].mapped_pte = &pcb->page_table[requested_page];
 
-    logMemory(MEM_DISK_LOAD, pcb->pid, requested_page * PAGE_SIZE, frame_to_use); // TODO log actual disk address this is wrong
+    logMemory(MEM_DISK_LOAD, pcb->pid, frame_to_use, requested_page);
 
     // Update the faulting process's page table
     pcb->page_table[requested_page].valid = 1;
@@ -144,7 +189,7 @@ void reset_nru_bits() {
 }
 
 void free_process_memory(PCB *pcb) {
-    // 1. Free all data pages
+    
     for (int i = 0; i < pcb->limit; i++) {
         if (pcb->page_table[i].valid) {
             int fn = pcb->page_table[i].frame_number;
@@ -153,11 +198,11 @@ void free_process_memory(PCB *pcb) {
         }
     }
     
-    // 2. Free the Page Table frame itself
+    
     physical_memory[pcb->page_table_frame_number].is_free = 1;
     physical_memory[pcb->page_table_frame_number].mapped_pte = NULL;
-    // 3. Free the malloc'd memory to prevent leaks
-    free(pcb->page_table);
+    
+    free(pcb->page_table); // should free limit * sizeof(pte) bytes
 }
 
 
