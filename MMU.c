@@ -88,7 +88,7 @@ static int allocate_or_evict_frame(bool *is_write_back) {
     // Is the victim modified?
     if (victim_pte->modified == 1) {
         *is_write_back = 1;
-        logMemory(MEM_SWAP_OUT, physical_memory[frame].pid, -1, physical_memory[frame].page_num);
+        logMemory(MEM_SWAP_OUT, physical_memory[frame].pid, -1, frame);
     }
 
     // Unmap the victim

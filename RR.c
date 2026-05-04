@@ -161,6 +161,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
             last_clock_tick = getClk();
             rr_quantum_remaining--;
             quantum_elapsed++;
+            remainingTime--;
             memory_access = false;
             if(currentProcess->state == BLOCKED)
             {
@@ -199,6 +200,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
     {
         logDeath(currentProcess);
         hash_table_delete(&pcb_table, currentProcess->pid);
+        free_process_memory(currentProcess);
         free(currentProcess);
         currentProcess = NULL;
         currentProcessDead = false;
@@ -253,7 +255,10 @@ static void dispatchNextProcess(int quantum)
         printf("[scheduler.c]: Resuming process %d at time %d with remaining time %d\n", currentProcess->id, getClk(), currentProcess->remainingTime);
         if(memory_access)
         {
-            
+            remainingTime = currentProcess->remainingTime;
+            if(currentProcess->state != BLOCKED)
+                currentProcess->state = RUNNING;
+            return;
         }
         else if (currentProcess->pending_frame_number >= 0)
         {

@@ -145,7 +145,7 @@ int main(int argc, char *argv[])
     
     MemoryRequest requests[requestCount];
     loadRequestsIntoArray(file, requests, requestCount);
-
+    handleDueRequests(requests, requestCount, &nextRequest, time_elapsed, mem_req_msgq_id, process_id);
     while (remainingtime > 0)
     {
         if (getClk() - proc_start >= 1)

@@ -137,6 +137,7 @@ void hash_table_destroy(HashTable* table) {
         while (current != NULL) {
             HashNode* temp = current;
             current = current->next;
+            semctl(temp->pcb->semId, 0, IPC_RMID);
             free(temp);
         }
     }
