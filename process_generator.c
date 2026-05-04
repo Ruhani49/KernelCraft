@@ -177,7 +177,7 @@ void create_scheduler(struct scheduler_params *params)
     pid_t pid = fork();
     if (pid == 0)
     {
-        execl("./scheduler.out", "./scheduler.out", params->algorithm, params->quantum, params->steal_cycles, params->load_difference_threshold, NULL);
+        execl("./scheduler.out", "./scheduler.out", params->algorithm, params->quantum, params->steal_cycles, params->load_difference_threshold, params->clearance_quantum, NULL);
         perror("execl failed");
         msgctl(scheduler_queue_id, IPC_RMID, NULL);
         destroyClk(true);

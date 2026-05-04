@@ -42,22 +42,27 @@ int get_message_queue(int *msgid, int mq_key)
 
 
 
-int create_semaphore(int *semid)
+int create_semaphore(int *semid, int sem_size)
 {
-    *semid = semget(IPC_PRIVATE, 1, 0666 | IPC_CREAT);
+    *semid = semget(IPC_PRIVATE, sem_size, 0666 | IPC_CREAT);
     if (*semid == -1)
     {
         perror("Error in create_semaphore()");
         return -1;
     }
     union Semun semun;
-    semun.val = 0;
-    if (semctl(*semid, 0, SETVAL, semun) == -1)
+    if (sem_size > 0)
     {
-        perror("Error in create_semaphore() - semctl SETVAL");
-        return -1;
+        for (int i = 0; i < sem_size; i++){
+            semun.val = 0; // Initial value of the semaphore
+            if (semctl(*semid, i, SETVAL, semun) == -1)
+            {
+                perror("Error in create_semaphore() - semctl");
+                return -1;
+            }
+        }
     }
-    return 0;
+     return 0;
 }
 
 int get_semaphore(int *semid, int semkey)

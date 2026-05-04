@@ -4,18 +4,18 @@
 frame physical_memory[NUM_FRAMES];
 
 
-int to_binary(int num) {
-    int binary = 0;
+int to_hexa(int num) {
+    int hexadecimal = 0;
     int place = 1;
 
     while (num > 0) {
-        int digit = num % 2;
-        binary += digit * place;
+        int digit = num % 16;
+        hexadecimal += digit * place;
         place *= 10;
-        num /= 2;
+        num /= 16;
     }
 
-    return binary;
+    return hexadecimal;
 }
 
 void initialize_memory() {
@@ -150,7 +150,7 @@ int process_memory_request(PCB *pcb, int requested_address, int is_write, int* f
         // Miss
         printf("[MMU.c]: Process %d requested page %d at time %d. Miss! Handling page fault...\n", pcb->id, requested_page, getClk());
         penalty_ticks = 10;
-        logMemory(MEM_PAGE_FAULT, pcb->id, to_binary(requested_address), -1);
+        logMemory(MEM_PAGE_FAULT, pcb->id, to_hexa(requested_address), -1);
         bool is_write_back = handle_page_fault(pcb, requested_page, frame_to_load);
         access_page(pcb, requested_page, is_write);
         if (is_write_back) {
@@ -240,7 +240,7 @@ void logMemory(int logType, int proc_id, int addr, int pageNum)
     switch (logType)
     {
     case MEM_PAGE_FAULT:
-        fprintf(f, "PageFault upon VA %d from process %d\n", addr, proc_id);
+        fprintf(f, "PageFault upon VA 0x%d from process %d\n", addr, proc_id);
         break;
     case MEM_FREE_PHYS:
         fprintf(f, "Free Physical page %d allocated\n", pageNum);

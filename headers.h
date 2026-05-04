@@ -93,8 +93,9 @@ union Semun
 
 /// @brief Creates a semaphore for synchronizing access to shared resources between the scheduler and the processes.
 /// @param semid Semaphore ID to store the created semaphore's ID.
+/// @param sem_size Number of semaphores in the set.
 /// @return Status of the semaphore creation. (0 for success, -1 for failure)
-int create_semaphore(int *semid);
+int create_semaphore(int *semid, int sem_size);
 
 /// @brief Gets the ID of the existing semaphore for synchronizing access to the remaining time shared memory segment, allowing the scheduler and processes to coordinate access to it
 /// @param semid Pointer to store the ID of the existing semaphore

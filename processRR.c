@@ -14,6 +14,7 @@ int remainingtime;
 int proc_start;
 int mem_req_msgq_id = -1;
 int semid = -1;
+int process_id = -1;
 
 static void preempt()
 {
@@ -24,7 +25,7 @@ static void preempt()
 static void cont()
 {
     proc_start = getClk();
-    printf("[process.c]: Received SIGCONT, resuming execution at time: %d with remaining time: %d\n", getClk(), remainingtime);
+    printf("[process.c]: Process %d received SIGCONT, resuming execution at time: %d with remaining time: %d\n", process_id, getClk(), remainingtime);
 }
 
 static int countRequestsInFile(FILE *file)
@@ -66,7 +67,7 @@ static int loadRequestsIntoArray(FILE *file, MemoryRequest requests[], int reque
 
         if (sscanf(p, "%d %64s %c", &requests[index].time, addressStr, &requests[index].op) == 3)
         {
-            requests[index].address = (int)strtol(addressStr, NULL, 2);
+            requests[index].address = (int)strtol(addressStr, NULL, 16);
             index++;
         }
     }
@@ -86,8 +87,10 @@ static int sendMemoryRequest(int mem_req_msgq_id, int process_id, int address, c
 
     if (msgsnd(mem_req_msgq_id, &message, sizeof(message.mrequest), 0) == -1)
         perror("msgsnd memory request");
-    
-    down(semid, 0);
+
+    printf("[process.c]: Waiting for memory request response for process %d at time %d\n", process_id, getClk());
+    pause();
+    remainingtime--;
     return 0;
 }
 
@@ -113,6 +116,7 @@ int main(int argc, char *argv[])
 
     semid = atoi(argv[2]);
     const char *processId = argv[3];
+    process_id = atoi(argv[3]);
 
     char filename[128];
     snprintf(filename, sizeof(filename), "requests_%s.txt", processId);
@@ -149,7 +153,8 @@ int main(int argc, char *argv[])
             time_elapsed++;
             remainingtime--;
             proc_start = getClk();
-            handleDueRequests(requests, requestCount, &nextRequest, time_elapsed, mem_req_msgq_id, atoi(argv[3]));
+            printf("[process.c]: Time elapsed for process %d: %d, remaining time: %d\n", process_id, time_elapsed, remainingtime);
+            handleDueRequests(requests, requestCount, &nextRequest, time_elapsed, mem_req_msgq_id, process_id);
         }
     }
     
