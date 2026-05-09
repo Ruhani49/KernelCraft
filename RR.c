@@ -38,21 +38,19 @@ void RR(int quantum, int clearance_quantum)
     signal(SIGINT, interruptHandler);
     signal(SIGCHLD, processFinishedRR);
     signal(SIGINT, cleanUpRR);
-    
-    
+
     while (1)
     {
         if (handleExitAndGeneratorDoneLog(&logged_end_of_generator))
-        break;
-        
+            break;
+
         drainIncomingMessages();
         drainIncomingRequests();
         handleBlockedQueue();
-        
+
         if (handleContextSwitchOverhead())
             continue;
 
-        
         if (currentProcess)
         {
             handleCurrentProcess(quantum, clearance_quantum);
@@ -63,9 +61,11 @@ void RR(int quantum, int clearance_quantum)
             dispatchNextProcess(quantum);
             last_preemption_check = getClk();
         }
-        else if(!currentProcess){
+        else if (!currentProcess)
+        {
             last_preemption_check = getClk();
-        }else
+        }
+        else
         {
             handleIdleTick();
         }
@@ -74,21 +74,21 @@ void RR(int quantum, int clearance_quantum)
 
 static void handleBlockedQueue(void)
 {
-    if (last_preemption_check != getClk()) return;
+    if (last_preemption_check != getClk())
+        return;
     last_blocked_check = getClk();
     while (!isEmpty(&blocked_queue))
     {
         PCB *pcb = peek(&blocked_queue);
-        
+
         if (!pcb || pcb->blocked_until > getClk())
             break;
-        
+
         dequeue(&blocked_queue);
         logMemory(MEM_DISK_LOAD, pcb->id, pcb->base + physical_memory[pcb->pending_frame_number].page_num, pcb->pending_frame_number);
         pcb->blocked_until = -1;
         pcb->state = WAITING;
         enqueue(&cpu_queue, pcb);
-        
     }
 }
 
@@ -100,15 +100,15 @@ static void drainIncomingRequests()
         while (msgrcv(mem_req_msgq_id, &message, sizeof(message) - sizeof(long), currentProcess->id, IPC_NOWAIT | MSG_NOERROR) != -1)
         {
             printf("[scheduler.c]: Received memory request from process %d at time %d (address=%d, op=%c)\n",
-                message.mrequest.process_id,
-                getClk(),
-                message.mrequest.address,
-                message.mrequest.op);
+                   message.mrequest.process_id,
+                   getClk(),
+                   message.mrequest.address,
+                   message.mrequest.op);
             int frame_to_load;
             int penalty = process_memory_request(currentProcess, message.mrequest.address, message.mrequest.op == 'w', &frame_to_load);
             memory_access = true;
             last_clock_tick = getClk();
-            if(penalty > 0)
+            if (penalty > 0)
             {
                 currentProcess->blocked_until = getClk() + penalty + 1;
                 currentProcess->pending_frame_number = frame_to_load;
@@ -120,7 +120,8 @@ static void drainIncomingRequests()
 
 static void drainIncomingMessages(void)
 {
-    if(last_preemption_check != getClk() || last_blocked_check != getClk()) return;
+    if (last_preemption_check != getClk() || last_blocked_check != getClk())
+        return;
     struct schedMsgbuff message;
     while (msgrcv(msgq_id, &message, sizeof(message.mprocess), 1, IPC_NOWAIT | MSG_NOERROR) != -1)
     {
@@ -147,7 +148,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
 {
     static int quantum_elapsed = 0;
     static int last_cleared_tick = 0;
-    if (quantum_elapsed % clearance_quantum == 0 && getClk() - last_cleared_tick >= 1)
+    if (getClk() % (clearance_quantum * quantum) == 0 && getClk() - last_cleared_tick >= 1)
     {
         reset_nru_bits();
         last_cleared_tick = getClk();
@@ -163,7 +164,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
             quantum_elapsed++;
             remainingTime--;
             memory_access = false;
-            if(currentProcess->state == BLOCKED)
+            if (currentProcess->state == BLOCKED)
             {
                 // Process is blocked due to memory access, move it to blocked queue
                 printf("[scheduler.c]: Process %d blocked due to memory access penalty until time %d\n", currentProcess->id, currentProcess->blocked_until);
@@ -173,7 +174,9 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
                 rr_switch_overhead = SWITCH_OVERHEAD;
                 rr_quantum_remaining = 0;
                 return;
-            }else{
+            }
+            else
+            {
                 // Process had a memory access but is not blocked
                 printf("[scheduler.c]: Memory request for process %d completed at time %d\n", currentProcess->id, getClk());
                 if (kill(currentProcess->pid, SIGCONT) == -1)
@@ -196,8 +199,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
         if (remainingTime > 0)
             remainingTime--;
     }
-    
-    
+
     if (currentProcessDead)
     {
         // process has signaled its death
@@ -241,7 +243,7 @@ static void dispatchNextProcess(int quantum)
     PCB *next = dequeue(&cpu_queue);
     currentProcess = next;
     rr_quantum_remaining = quantum;
-    
+
     sync_pcb_wait(currentProcess);
     if (currentProcess->startTime == -1)
     {
@@ -257,11 +259,11 @@ static void dispatchNextProcess(int quantum)
         drainIncomingRequests(); // Check for any leftover requests before resuming
         logProcess(currentProcess, RESUMED, 0, 0);
         printf("[scheduler.c]: Resuming process %d at time %d with remaining time %d\n", currentProcess->id, getClk(), currentProcess->remainingTime);
-        if(memory_access)
+        if (memory_access)
         {
             // Process accessed memory request just before being preempted
             remainingTime = currentProcess->remainingTime;
-            if(currentProcess->state != BLOCKED)
+            if (currentProcess->state != BLOCKED)
                 currentProcess->state = RUNNING;
             return;
         }
@@ -398,7 +400,6 @@ void cleanUpRR()
     destroyClk(true);
     msgctl(mem_req_msgq_id, IPC_RMID, NULL);
 }
-
 
 static bool handleExitAndGeneratorDoneLog(bool *logged_end_of_generator)
 {
