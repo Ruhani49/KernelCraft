@@ -8,6 +8,7 @@ static bool memory_access = false;
 static int last_preemption_check = 0;
 static int last_blocked_check = 0;
 static int last_clock_tick = 0;
+static int quantum_num = 0;
 Queue blocked_queue;
 
 static void processFinishedRR(int signum);
@@ -23,7 +24,7 @@ static void dispatchNextProcess(int quantum);
 static void handleBlockedQueue(void);
 static void handleIdleTick();
 static void drainIncomingRequests();
-
+static void checkForNRUReset(int clearance_quantum);
 void RR(int quantum, int clearance_quantum)
 {
     bool logged_end_of_generator = false;
@@ -146,13 +147,6 @@ static bool handleContextSwitchOverhead()
 
 static void handleCurrentProcess(int quantum, int clearance_quantum)
 {
-    static int quantum_elapsed = 0;
-    static int last_cleared_tick = 0;
-    if (getClk() % (clearance_quantum * quantum) == 0 && getClk() - last_cleared_tick >= 1)
-    {
-        reset_nru_bits();
-        last_cleared_tick = getClk();
-    }
 
     if (memory_access)
     {
@@ -161,7 +155,6 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
             printf("[scheduler.c]: Handling memory access for process %d at time %d\n", currentProcess->id, getClk());
             last_clock_tick = getClk();
             rr_quantum_remaining--;
-            quantum_elapsed++;
             remainingTime--;
             memory_access = false;
             if (currentProcess->state == BLOCKED)
@@ -173,6 +166,8 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
                 currentProcess = NULL;
                 rr_switch_overhead = SWITCH_OVERHEAD;
                 rr_quantum_remaining = 0;
+                quantum_num++;
+                checkForNRUReset(clearance_quantum);
                 return;
             }
             else
@@ -181,7 +176,6 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
                 printf("[scheduler.c]: Memory request for process %d completed at time %d\n", currentProcess->id, getClk());
                 if (kill(currentProcess->pid, SIGCONT) == -1)
                     perror("kill SIGCONT");
-                return;
             }
         }
         else
@@ -193,7 +187,6 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
     {
         last_clock_tick = getClk();
         rr_quantum_remaining--;
-        quantum_elapsed++;
         printf("[scheduler.c]: Decrementing time quantum for process %d at time %d to be %d\n",
                currentProcess->id, getClk(), rr_quantum_remaining);
         if (remainingTime > 0)
@@ -211,6 +204,8 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
         currentProcessDead = false;
         rr_quantum_remaining = 0;
         rr_switch_overhead = SWITCH_OVERHEAD;
+        quantum_num++;
+        checkForNRUReset(clearance_quantum);
         return;
     }
 
@@ -230,6 +225,8 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
             currentProcess = NULL;
             rr_switch_overhead = SWITCH_OVERHEAD;
             rr_quantum_remaining = 0;
+            quantum_num++;
+            checkForNRUReset(clearance_quantum);
         }
         else
         {
@@ -418,4 +415,15 @@ static bool handleExitAndGeneratorDoneLog(bool *logged_end_of_generator)
     }
 
     return false;
+}
+
+static void checkForNRUReset(int clearance_quantum)
+{
+    static int last_cleared_tick = 0;
+    if (quantum_num % clearance_quantum == 0 && getClk() - last_cleared_tick >= 1)
+    {
+        reset_nru_bits();
+        last_cleared_tick = getClk();
+        printf("[scheduler.c]: Cleared NRU bits at time %d\n", getClk());
+    }
 }
