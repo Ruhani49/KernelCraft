@@ -3,6 +3,20 @@
 
 #define MAX_REQUEST_LINE 256
 
+static char *skipHiddenPrefix(char *p)
+{
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+        p++;
+
+    while ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
+        p += 3;
+
+    while ((unsigned char)p[0] == 0xE2 && (unsigned char)p[1] == 0x80 && (unsigned char)p[2] == 0x8B)
+        p += 3;
+
+    return p;
+}
+
 typedef struct
 {
     int time;
@@ -11,6 +25,7 @@ typedef struct
 } MemoryRequest;
 
 int remainingtime;
+int time_elapsed;
 int proc_start;
 int mem_req_msgq_id = -1;
 int semid = -1;
@@ -35,9 +50,7 @@ static int countRequestsInFile(FILE *file)
 
     while (fgets(line, sizeof(line), file))
     {
-        char *p = line;
-        while (*p == ' ' || *p == '\t')
-            p++;
+        char *p = skipHiddenPrefix(line);
 
         if (*p == '#' || *p == '\n' || *p == '\0')
             continue;
@@ -56,9 +69,7 @@ static int loadRequestsIntoArray(FILE *file, MemoryRequest requests[], int reque
 
     while (fgets(line, sizeof(line), file) && index < requestCount)
     {
-        char *p = line;
-        while (*p == ' ' || *p == '\t')
-            p++;
+        char *p = skipHiddenPrefix(line);
 
         if (*p == '#' || *p == '\n' || *p == '\0')
             continue;
@@ -68,6 +79,7 @@ static int loadRequestsIntoArray(FILE *file, MemoryRequest requests[], int reque
         if (sscanf(p, "%d %64s %c", &requests[index].time, addressStr, &requests[index].op) == 3)
         {
             requests[index].address = (int)strtol(addressStr, NULL, 16);
+            printf("[process.c]: Loaded memory request: time=%d, address=0x%X, op=%c\n", requests[index].time, requests[index].address, requests[index].op);
             index++;
         }
     }
@@ -89,16 +101,18 @@ static int sendMemoryRequest(int mem_req_msgq_id, int process_id, int address, c
         perror("msgsnd memory request");
 
     printf("[process.c]: Waiting for memory request response for process %d at time %d\n", process_id, getClk());
-    pause();
     remainingtime--;
+    time_elapsed++;
+    pause();
+    proc_start = getClk();
     return 0;
 }
 
 
 
-static void handleDueRequests(const MemoryRequest requests[], int requestCount, int *nextRequest, int elapsedTime, int mem_req_msgq_id, int process_id)
+static void handleDueRequests(const MemoryRequest requests[], int requestCount, int *nextRequest, int mem_req_msgq_id, int process_id)
 {
-    while (*nextRequest < requestCount && requests[*nextRequest].time <= elapsedTime)
+    while (*nextRequest < requestCount && requests[*nextRequest].time <= time_elapsed)
     {
         
         sendMemoryRequest(mem_req_msgq_id, process_id, requests[*nextRequest].address, requests[*nextRequest].op, requests[*nextRequest].time);
@@ -140,12 +154,12 @@ int main(int argc, char *argv[])
     proc_start = getClk();
 
     int nextRequest = 0;
-    int time_elapsed = 0;
+    time_elapsed = 0;
 
     
     MemoryRequest requests[requestCount];
     loadRequestsIntoArray(file, requests, requestCount);
-    handleDueRequests(requests, requestCount, &nextRequest, time_elapsed, mem_req_msgq_id, process_id);
+    handleDueRequests(requests, requestCount, &nextRequest, mem_req_msgq_id, process_id);
     while (remainingtime > 0)
     {
         if (getClk() - proc_start >= 1)
@@ -154,7 +168,7 @@ int main(int argc, char *argv[])
             remainingtime--;
             proc_start = getClk();
             printf("[process.c]: Time elapsed for process %d: %d, remaining time: %d\n", process_id, time_elapsed, remainingtime);
-            handleDueRequests(requests, requestCount, &nextRequest, time_elapsed, mem_req_msgq_id, process_id);
+            handleDueRequests(requests, requestCount, &nextRequest, mem_req_msgq_id, process_id);
         }
     }
     

@@ -155,7 +155,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
 
     if (memory_access)
     {
-        if (getClk() - last_clock_tick >= 1)
+        if (getClk() - last_clock_tick >= 1) // Memory access penalty time
         {
             printf("[scheduler.c]: Handling memory access for process %d at time %d\n", currentProcess->id, getClk());
             last_clock_tick = getClk();
@@ -165,6 +165,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
             memory_access = false;
             if(currentProcess->state == BLOCKED)
             {
+                // Process is blocked due to memory access, move it to blocked queue
                 printf("[scheduler.c]: Process %d blocked due to memory access penalty until time %d\n", currentProcess->id, currentProcess->blocked_until);
                 logProcess(currentProcess, BLOCKED, 0, 0);
                 enqueueByPriority(&blocked_queue, currentProcess, currentProcess->blocked_until);
@@ -173,6 +174,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
                 rr_quantum_remaining = 0;
                 return;
             }else{
+                // Process had a memory access but is not blocked
                 printf("[scheduler.c]: Memory request for process %d completed at time %d\n", currentProcess->id, getClk());
                 if (kill(currentProcess->pid, SIGCONT) == -1)
                     perror("kill SIGCONT");
@@ -198,6 +200,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
     
     if (currentProcessDead)
     {
+        // process has signaled its death
         logDeath(currentProcess);
         hash_table_delete(&pcb_table, currentProcess->pid);
         free_process_memory(currentProcess);
@@ -242,6 +245,7 @@ static void dispatchNextProcess(int quantum)
     sync_pcb_wait(currentProcess);
     if (currentProcess->startTime == -1)
     {
+        // First time this process is started, allocate memory and start it
         allocate_initial_process_memory(currentProcess);
         currentProcess->startTime = getClk();
         up(currentProcess->semId, 0);
@@ -250,11 +254,12 @@ static void dispatchNextProcess(int quantum)
     }
     else
     {
-        drainIncomingRequests();
+        drainIncomingRequests(); // Check for any leftover requests before resuming
         logProcess(currentProcess, RESUMED, 0, 0);
         printf("[scheduler.c]: Resuming process %d at time %d with remaining time %d\n", currentProcess->id, getClk(), currentProcess->remainingTime);
         if(memory_access)
         {
+            // Process accessed memory request just before being preempted
             remainingTime = currentProcess->remainingTime;
             if(currentProcess->state != BLOCKED)
                 currentProcess->state = RUNNING;
@@ -262,6 +267,7 @@ static void dispatchNextProcess(int quantum)
         }
         else if (currentProcess->pending_frame_number >= 0)
         {
+            // Process was blocked due to memory access and has a pending frame to load.
             printf("[scheduler.c]: Process %d resuming from blocked state due to memory access at time %d\n", currentProcess->id, getClk());
             unreserve_frame(currentProcess->pending_frame_number);
             currentProcess->pending_frame_number = -1;
@@ -270,6 +276,7 @@ static void dispatchNextProcess(int quantum)
         }
         else
         {
+            // Normal resume after preemption
             printf("[scheduler.c]: Sending SIGCONT to process %d at time %d\n", currentProcess->id, getClk());
             if (kill(currentProcess->pid, SIGCONT) == -1)
                 perror("kill SIGCONT");
