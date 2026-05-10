@@ -231,6 +231,8 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
         else
         {
             rr_quantum_remaining = quantum;
+            quantum_num++; 
+            checkForNRUReset(clearance_quantum);
         }
     }
 }
