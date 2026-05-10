@@ -46,7 +46,6 @@ PCB* hash_table_search(HashTable* table, int pid) {
     HashNode* current = table->buckets[index];
 
     while (current != NULL) {
-        printf("[hash_table.c]: Searching for PID %d, checking PCB with PID %d\n", pid, current->pcb->pid);
         if (current->pcb->pid == pid) {
             return current->pcb;
         }

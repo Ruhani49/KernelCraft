@@ -162,6 +162,7 @@ static void handleCurrentProcess(int quantum, int clearance_quantum)
                 // Process is blocked due to memory access, move it to blocked queue
                 printf("[scheduler.c]: Process %d blocked due to memory access penalty until time %d\n", currentProcess->id, currentProcess->blocked_until);
                 logProcess(currentProcess, BLOCKED, 0, 0);
+                currentProcess->remainingTime = remainingTime;
                 enqueueByPriority(&blocked_queue, currentProcess, currentProcess->blocked_until);
                 currentProcess = NULL;
                 rr_switch_overhead = SWITCH_OVERHEAD;
@@ -302,8 +303,10 @@ static void processFinishedRR(int signum)
 
     while ((finished_pid = waitpid(-1, &status, WNOHANG)) > 0)
     {
-        printf("[scheduler.c]: Received SIGCHLD, process with PID %d finished at time %d\n", finished_pid, getClk());
         currentProcessDead = true;
+        PCB* finished_process = hash_table_search(&pcb_table, finished_pid);
+
+        printf("[scheduler.c]: Received SIGCHLD, process with ID %d PID %d finished at time %d\n", finished_process ? finished_process->id : -1, finished_pid, getClk());
     }
 }
 

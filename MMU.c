@@ -126,7 +126,7 @@ void allocate_initial_process_memory(PCB *pcb)
     pcb->page_table_frame_number = pt_frame;
     pcb->page_table = (pte *)malloc(pcb->limit * sizeof(pte));
     printf("[MMU.c]: Allocated page table for process %d with limit %d at time %d\n", pcb->id, pcb->limit, getClk());
-    // 3. Initialize all pages to invalid
+    
     for (int i = 0; i < pcb->limit; i++)
     {
         pcb->page_table[i].valid = 0;
@@ -156,6 +156,13 @@ int process_memory_request(PCB *pcb, int requested_address, int is_write, int *f
 {
     int penalty_ticks = 0;
     int requested_page = requested_address / PAGE_SIZE;
+
+    // Check if process is trying to access an address outside its limit
+    if (requested_page < 0 || requested_page >= pcb->limit)
+    {
+        printf("[MMU.c]: Error: Process %d requested invalid address 0x%X at time %d\n", pcb->id, requested_address, getClk());
+        return 0;
+    }
 
     if (pcb->page_table[requested_page].valid == 1)
     {

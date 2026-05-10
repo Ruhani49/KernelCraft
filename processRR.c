@@ -146,6 +146,7 @@ int main(int argc, char *argv[])
 
     down(semid, 0);
     initClk();
+    semctl(semid, 0, IPC_RMID);
     get_message_queue(&mem_req_msgq_id, MEMREQ_MQ_KEY);
     signal(SIGUSR1, preempt);
     signal(SIGCONT, cont);
@@ -177,7 +178,7 @@ int main(int argc, char *argv[])
 
     printf("[process.c]: Process finished execution, at time: %d\n", getClk());
     destroyClk(false);
-    semctl(semid, 0, IPC_RMID);
+    
 
     exit(0);
 }

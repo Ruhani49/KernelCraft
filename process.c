@@ -21,6 +21,7 @@ int main(int agrc, char * argv[])
     int semid = atoi(argv[2]);
     down(semid, 0);
     initClk();
+    semctl(semid, 0, IPC_RMID);
     signal(SIGUSR1, preempt);
     signal(SIGCONT, cont);
     remainingtime = atoi(argv[1]);
@@ -35,7 +36,7 @@ int main(int agrc, char * argv[])
     }
     printf("[process.c]: Process finished execution, at time: %d\n", getClk());
     destroyClk(false);
-    semctl(semid, 0, IPC_RMID);
+    
 
     exit(0);
     return 0;
