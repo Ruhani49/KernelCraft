@@ -30,17 +30,20 @@ int proc_start;
 int mem_req_msgq_id = -1;
 int semid = -1;
 int process_id = -1;
-
+volatile sig_atomic_t memory_response_received = 0;
 static void preempt()
 {
     printf("[process.c]: Received SIGUSR1, preempted at time: %d with remaining time: %d\n", getClk(), remainingtime);
-    pause();
+    // pause();
 }
 
 static void cont()
 {
     proc_start = getClk();
-    printf("[process.c]: Process %d received SIGCONT, resuming execution at time: %d with remaining time: %d\n", process_id, getClk(), remainingtime);
+    memory_response_received = 1;
+
+    printf("[process.c]: Process %d received SIGCONT, resuming execution at time: %d with remaining time: %d\n",
+           process_id, getClk(), remainingtime);
 }
 
 static int countRequestsInFile(FILE *file)
@@ -90,20 +93,32 @@ static int loadRequestsIntoArray(FILE *file, MemoryRequest requests[], int reque
 static int sendMemoryRequest(int mem_req_msgq_id, int process_id, int address, char op, int time)
 {
     
-    struct memReqMsgbuff message;
+     struct memReqMsgbuff message;
     message.mtype = process_id;
     message.mrequest.process_id = process_id;
     message.mrequest.address = address;
     message.mrequest.op = op;
     message.mrequest.time = time;
 
-    if (msgsnd(mem_req_msgq_id, &message, sizeof(message.mrequest), 0) == -1)
-        perror("msgsnd memory request");
+    memory_response_received = 0;
 
-    printf("[process.c]: Waiting for memory request response for process %d at time %d\n", process_id, getClk());
+    if (msgsnd(mem_req_msgq_id, &message, sizeof(message.mrequest), 0) == -1)
+    {
+        perror("msgsnd memory request");
+        return -1;
+    }
+
+    printf("[process.c]: Waiting for memory request response for process %d at time %d\n",
+           process_id, getClk());
+
     remainingtime--;
     time_elapsed++;
-    pause();
+
+    while (!memory_response_received)
+    {
+        // Wait until the scheduler sends SIGCONT.
+    }
+
     proc_start = getClk();
     return 0;
 }

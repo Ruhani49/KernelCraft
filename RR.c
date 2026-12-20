@@ -298,15 +298,22 @@ static void handleIdleTick()
 static void processFinishedRR(int signum)
 {
     (void)signum;
+
     int status;
     int finished_pid;
 
     while ((finished_pid = waitpid(-1, &status, WNOHANG)) > 0)
     {
-        currentProcessDead = true;
-        PCB* finished_process = hash_table_search(&pcb_table, finished_pid);
+        if (currentProcess != NULL && finished_pid == currentProcess->pid)
+        {
+            currentProcessDead = true;
+        }
 
-        printf("[scheduler.c]: Received SIGCHLD, process with ID %d PID %d finished at time %d\n", finished_process ? finished_process->id : -1, finished_pid, getClk());
+        PCB *finished_process = hash_table_search(&pcb_table, finished_pid);
+
+        printf("[scheduler.c]: Received SIGCHLD, process with ID %d PID %d finished at time %d\n",
+               finished_process ? finished_process->id : -1,
+               finished_pid, getClk());
     }
 }
 

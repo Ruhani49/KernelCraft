@@ -336,6 +336,7 @@ void TwoCPU(int N, int M)
     int pending_enqueue_acks = 0;
     bool Stolen = false;
     int lastStolen = 0;
+    int steal_cooldown_until = 0;
     // Parent Loop: Distribute and Steal
     while (1)
     {
@@ -386,7 +387,9 @@ void TwoCPU(int N, int M)
         // 3. Stealing Mechanism (Every N cycles)
         // Wait for batch to be ready (generator finished sending all processes at this tick)
         // Then check every N seconds, or if we just finished a steal overhead (3 seconds), re-check immediately
-        if (((twocpu_batch_ready && twocpu_batch_tick == getClk()) || generator_done) && getClk() > 0 && (getClk() - last_steal_check >= N || (Stolen && getClk() - lastStolen >= 3)))
+        if (((twocpu_batch_ready && twocpu_batch_tick == getClk()) || generator_done) &&
+    getClk() > 0 &&
+    (getClk() - last_steal_check >= N && getClk() >= steal_cooldown_until))
         {
 
             // Do not steal until children explicitly acknowledge enqueue completion.
@@ -403,10 +406,10 @@ void TwoCPU(int N, int M)
             local_times[1] = stats->total_time[1];
 
             // Reset Stolen flag only after we've checked following the overhead period
-            if (Stolen && getClk() - lastStolen >= 3)
-            {
-                Stolen = false;
-            }
+            // if (Stolen && getClk() - lastStolen >= 3)
+            // {
+            //     Stolen = false;
+            // }
 
             last_steal_check = getClk();
             if (abs(local_times[0] - local_times[1]) > M)
@@ -461,8 +464,11 @@ void TwoCPU(int N, int M)
                     twocpu_batch_ready = 0;
                     twocpu_batch_tick = -1;
 
+                    // lastStolen = getClk();
+                    // Stolen = true;
                     lastStolen = getClk();
                     Stolen = true;
+                   steal_cooldown_until = getClk() + STEAL_OVERHEAD + 1;
                 }
             }
         }

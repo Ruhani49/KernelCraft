@@ -58,7 +58,7 @@ int main(int argc, char *argv[])
             int clearance_quantum_arg = 1;
             if (argc > 2 && argv[2] != NULL)
                 quantum_arg = atoi(argv[2]);
-            if (argc > 3 && argv[5] != NULL)
+            if (argc > 5 && argv[5] != NULL)
                 clearance_quantum_arg = atoi(argv[5]);
 
             if (quantum_arg < 1)
